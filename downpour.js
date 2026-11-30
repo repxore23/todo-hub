@@ -50,14 +50,14 @@
     float tt = u_time + h(id * 1.37) * LIFE;                      // each drop starts at its own moment
     float cyc = floor(tt / LIFE); float age = tt - cyc * LIFE;
     float k = id * 7.13 + cyc * 131.7;                              // new random values every life
-    vec3 d = normalize(vec3(h(k + 1.0), h(k + 2.0), h(k + 3.0)) * 2.0 - 1.0 + 1e-4);
-    vec3 p = d * mix(1.0, 2000.0, h(k + 4.0)) * vec3(1.0, 1.0, 0.3);   // sphererandom, directions 1 1 0.3
-    vec3 vel = mix(vec3(-500.0, -250.0, -500.0), vec3(500.0, -750.0, 500.0), vec3(h(k + 5.0), h(k + 6.0), h(k + 7.0))) * 0.76;
+    // Spread evenly over the scene (a little above the top so streaks fall in from off-screen).
+    // (Scene y is up: spawning up to ~1700 px above the top means the screen is always evenly full.)
+    vec3 p = vec3(mix(-200.0, 2760.0, h(k + 1.0)), mix(0.0, 3200.0, h(k + 2.0)), 0.0) - vec3(640.55957, 694.82513, 0.0);
+    // Falling straight and fast like the wallpaper (taken literally, its numbers drift sideways and wobble like snow).
+    vec3 vel = vec3(mix(-40.0, 40.0, h(k + 5.0)), -mix(1700.0, 2600.0, h(k + 6.0)), 0.0);
     float size = mix(75.0, 100.0, pow(h(k + 8.0), 30.0)) * 0.89;
     v_a = mix(0.5, 0.7, h(k + 9.0)) * 0.31;
     p += vel * age;
-    float f = mix(10.0, 20.0, h(k + 10.0)), sc = mix(5.0, 10.0, h(k + 11.0));    // oscillateposition
-    p.xy += vec2(sin(u_time * f + h(k + 12.0) * 10.0), cos(u_time * f * 0.7 + h(k + 13.0) * 10.0)) * sc;
     p.xy *= 0.93398; size *= 0.93398;
     float ang = 0.08519; p.xy = vec2(p.x * cos(ang) - p.y * sin(ang), p.x * sin(ang) + p.y * cos(ang));
     vec2 scene = vec2(640.55957, 694.82513) + p.xy;                 // y up, like the scene
