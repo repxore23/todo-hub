@@ -3,16 +3,15 @@
    - the picture, tinted with the layer colour (0.467, 0.404, 0.545) like Wallpaper Engine does;
    - its "foliage sway" effect: the shader below is a straight port of foliagesway.frag with the wallpaper's values
      (speed 4.8, power 1.01, phase 0.2, strength 0.45, scale 0.05, ratio 0.3, direction 0.827);
-   - its "Rain downpour" particles: ~20,000 additive streaks living 0.8 s, sizes 75–100, alpha 0.5–0.7 × 0.31,
-     velocity x ±500, y −250…−750 (× speed 0.76), emitted around (640, 695) out to 2000 px, scaled 0.934 and
-     rotated 0.085 rad. The rain sprite and its refraction pass are drawn procedurally (a soft streak).
+   - its rain, matched to a screen recording of the real wallpaper (see the note above RAIN_VS): fresh random streaks
+     every 1/25 s rather than drops that travel. (Its particle file, read literally, gave slow drifting "snow".)
    Everything runs on the GPU (WebGL2); positions are worked out from time, so nothing is simulated per frame on the CPU.
    Usage: const d = new Downpour({ canvas, image, amount }); d.start(); d.resize(w, h); d.stop(); */
 (() => {
   'use strict';
   const SCENE = [2560, 1440];
   const TINT = [0.46667, 0.40392, 0.54510];
-  const PER_SECOND = 25000 * 1.02, LIFE = 0.8;
+  const STREAKS = 4300; // per frame, full screen (matched against the recording)
 
   const BG_VS = `#version 300 es
   void main() { vec2 p = vec2((gl_VertexID & 1) == 0 ? -1.0 : 1.0, (gl_VertexID & 2) == 0 ? -1.0 : 1.0); gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -40,39 +39,39 @@
     vec2 off = vec2(nzw.x * dot(sines, vec4(amp)), nzw.y * dot(csines, vec4(amp)));
     o = vec4(texture(u_img, (tc + off) / u_k).rgb * u_tint, 1.0);
   }`;
+  // Measured from the real wallpaper on this PC (a 1-second screen recording): its rain doesn't travel. About 25 times
+  // a second a completely fresh set of thin vertical streaks appears at random spots, ~5,500 across a 2560×1440 screen,
+  // 10–60 px long (mostly short), 1–3 px wide, faint with a few brighter ones. That flicker is what reads as a downpour.
   const RAIN_VS = `#version 300 es
   uniform float u_time; uniform vec2 u_res; uniform vec2 u_scene;
   out vec2 v_uv; out float v_a;
-  float h(float n) { return fract(sin(n) * 43758.5453123); }
+  // Integer hash (sin-based hashes break down on the GPU at large inputs and stack streaks in one spot).
+  uint pcg(uint v) { uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+  uint seed;
+  float rnd() { seed = pcg(seed); return float(seed) / 4294967295.0; }
   void main() {
-    float id = float(gl_InstanceID);
-    const float LIFE = ${LIFE.toFixed(2)};
-    float tt = u_time + h(id * 1.37) * LIFE;                      // each drop starts at its own moment
-    float cyc = floor(tt / LIFE); float age = tt - cyc * LIFE;
-    float k = id * 7.13 + cyc * 131.7;                              // new random values every life
-    // Spread evenly over the scene (a little above the top so streaks fall in from off-screen).
-    // (Scene y is up: spawning up to ~1700 px above the top means the screen is always evenly full.)
-    vec3 p = vec3(mix(-200.0, 2760.0, h(k + 1.0)), mix(0.0, 3200.0, h(k + 2.0)), 0.0) - vec3(640.55957, 694.82513, 0.0);
-    // Falling straight and fast like the wallpaper (taken literally, its numbers drift sideways and wobble like snow).
-    vec3 vel = vec3(mix(-40.0, 40.0, h(k + 5.0)), -mix(1700.0, 2600.0, h(k + 6.0)), 0.0);
-    float size = mix(75.0, 100.0, pow(h(k + 8.0), 30.0)) * 0.89;
-    v_a = mix(0.5, 0.7, h(k + 9.0)) * 0.31;
-    p += vel * age;
-    p.xy *= 0.93398; size *= 0.93398;
-    float ang = 0.08519; p.xy = vec2(p.x * cos(ang) - p.y * sin(ang), p.x * sin(ang) + p.y * cos(ang));
-    vec2 scene = vec2(640.55957, 694.82513) + p.xy;                 // y up, like the scene
-    vec2 img = vec2(scene.x, u_scene.y - scene.y);
-    float s = max(u_res.x / u_scene.x, u_res.y / u_scene.y);
+    uint tick = uint(floor(u_time * 25.0));                          // a new set of streaks every 1/25 s
+    seed = pcg(uint(gl_InstanceID) * 9781u + tick * 6271u + 1u);
+    vec2 img = vec2(rnd(), rnd()) * u_scene;                           // anywhere on the picture (y down)
+    float len = mix(12.0, 125.0, pow(rnd(), 1.7));                     // mostly short-medium, some very long
+    float r = rnd();
+    float wid = r < 0.25 ? 2.2 : 1.3;                                  // thin, with soft edges
+    v_a = mix(0.08, 0.20, rnd()) + (r < 0.25 ? 0.03 : 0.0);           // faint lavender, like the wallpaper
+    float s = max(u_res.x / u_scene.x, u_res.y / u_scene.y);         // cover the window, like the picture
     vec2 corner = vec2((gl_VertexID & 1) == 0 ? -0.5 : 0.5, (gl_VertexID & 2) == 0 ? -0.5 : 0.5);
-    vec2 px = (img - u_scene * 0.5) * s + u_res * 0.5 + corner * size * s;
+    vec2 px = (img - u_scene * 0.5) * s + u_res * 0.5 + corner * vec2(max(1.0, wid * s), len * s);
     v_uv = corner + 0.5;
     gl_Position = vec4(px.x / u_res.x * 2.0 - 1.0, 1.0 - px.y / u_res.y * 2.0, 0.0, 1.0);
   }`;
   const RAIN_FS = `#version 300 es
   precision mediump float;
-  uniform sampler2D u_streak; in vec2 v_uv; in float v_a; out vec4 o;
-  void main() { float a = texture(u_streak, v_uv).r * v_a; o = vec4(vec3(0.92, 0.94, 1.0) * a, a); }`;
-
+  in vec2 v_uv; in float v_a; out vec4 o;
+  void main() {
+    float along = smoothstep(0.0, 0.25, v_uv.y) * smoothstep(1.0, 0.6, v_uv.y);   // soft ends, like the sprite
+    float across = 1.0 - abs(v_uv.x * 2.0 - 1.0) * 0.6;
+    float a = v_a * along * across;
+    o = vec4(vec3(0.92, 0.9, 1.0) * a, a);
+  }`;
   function compile(gl, vs, fs) {
     const p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
@@ -160,10 +159,8 @@
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); // additive, like the wallpaper's rain material
       gl.useProgram(this.rain);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.streakTex);
-      gl.uniform1i(U(this.rain, 'u_streak'), 0);
       gl.uniform1f(U(this.rain, 'u_time'), t); gl.uniform2f(U(this.rain, 'u_res'), w, h); gl.uniform2f(U(this.rain, 'u_scene'), SCENE[0], SCENE[1]);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(PER_SECOND * LIFE * this.amount));
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(STREAKS * this.amount));
     }
     start() {
       if (this.running) return; this.running = true;
