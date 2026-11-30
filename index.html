@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d251a">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pane">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>To-Do Hub</title>
+<title>Pane</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -19,13 +20,14 @@
 <body>
 <div class="glow" aria-hidden="true"></div>
 <canvas id="rain" aria-hidden="true"></canvas>
+<canvas id="rain2" aria-hidden="true" hidden></canvas>
 
 <div class="app">
   <!-- Sidebar (desktop) -->
   <aside class="side">
     <div class="brand">
       <img src="icons/icon.svg" alt="" width="30" height="30">
-      <span>To-Do Hub</span>
+      <span>Pane</span>
     </div>
     <nav class="nav" aria-label="Views">
       <a href="#dashboard" data-view="dashboard"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Dashboard</a>
@@ -37,7 +39,8 @@
     <div class="side-label" title="Short tasks you can get ahead on. They move into your week as the deadline gets close.">Quick wins</div>
     <ul class="quick" id="quick-side"></ul>
     <div class="side-foot">
-      <button class="sync" id="sync-btn" type="button"><span class="dot"></span><span id="sync-text">Starting…</span></button>
+      <button class="sync" id="sync-btn" type="button"><span id="sync-text">Starting…</span></button>
+      <button class="theme-switch" id="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode"><span class="knob"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span></button>
       <button class="icon-btn" id="feedback-btn" type="button" aria-label="Feedback about the app" title="Feedback about the app"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
       <button class="icon-btn" id="settings-btn" type="button" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
@@ -93,7 +96,7 @@
       </article>
       <div class="hero-grid">
         <div class="stack" id="hero-left">
-        <article class="card focus-card">
+        <article class="card focus-card" id="focus-card">
           <header class="card-head"><h2>Today’s focus</h2><span class="sub" id="focus-sub" hidden></span></header>
           <div class="zone" id="zone-due" hidden>
             <p class="zone-head must" id="due-head">Due today &amp; tomorrow</p>
@@ -128,6 +131,11 @@
         <p class="tba" id="exam-tba" hidden></p>
       </article>
       <span id="exams-home" hidden></span>
+      <div class="arrange-bar" id="arrange-bar" hidden>
+        <span>Drag the panels to move them between the two columns.</span>
+        <button class="btn sm ghost" type="button" id="arrange-reset">Reset layout</button>
+        <button class="btn sm grad" type="button" id="arrange-done">Done</button>
+      </div>
       <p class="zone-label">Coming up</p>
       <div class="grid-2 even">
         <article class="card quiet">
@@ -237,6 +245,16 @@
         <option value="fog">Foggy sage</option>
         <option value="dark">Dark (no rain)</option>
       </select>
+      <label>Dashboard layout</label>
+      <div class="row wrap">
+        <button class="btn sm" type="button" id="arrange-btn">Arrange panels</button>
+        <button class="btn sm ghost" type="button" id="layout-reset">Reset layout</button>
+      </div>
+      <label for="wall-pick">Wallpaper</label>
+      <select id="wall-pick">
+        <option value="raindrops">Raindrops (drops on the window)</option>
+        <option value="reze">Reze (rain falling)</option>
+      </select>
       <label class="toggle" for="rain-toggle"><input type="checkbox" id="rain-toggle"> Rain on the window (turn off to save battery)</label>
       <label for="rain-level">Rain amount</label>
       <select id="rain-level">
@@ -300,6 +318,7 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="app.js"></script>
 <script src="raindrop-wallpaper.js"></script>
+<script src="downpour.js"></script>
 <script src="rain.js"></script>
 </body>
 </html>

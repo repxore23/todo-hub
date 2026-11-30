@@ -1,6 +1,6 @@
 {
-  "name": "To-Do Hub",
-  "short_name": "To-Do Hub",
+  "name": "Pane",
+  "short_name": "Pane",
   "description": "Your tasks, deadlines and progress in one place.",
   "start_url": "./",
   "scope": "./",

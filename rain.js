@@ -13,6 +13,10 @@
   const ls = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
   let rainOn = ls('hub.rain', true) !== false;
   let fx = null; let bgUrl = null; let resizeTimer = 0;
+  // Which wallpaper: 'raindrops' (drops on the window) or 'reze' (rain falling, see downpour.js). Each keeps its own picture.
+  let wallpaper = ls('hub.wallpaper', 'raindrops') === 'reze' ? 'reze' : 'raindrops';
+  const picKey = () => (wallpaper === 'reze' ? 'bg-reze' : 'bg');
+  let cv2 = document.getElementById('rain2'); let dp = null; // a fresh canvas each start: a WebGL canvas can't be reused once its context is lost
 
   // ---------- picture storage (this device only) ----------
   function db() {
@@ -23,12 +27,12 @@
     });
   }
   async function getBg() {
-    try { const d = await db(); return await new Promise((res) => { const q = d.transaction('files').objectStore('files').get('bg'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); }
+    try { const d = await db(); return await new Promise((res) => { const q = d.transaction('files').objectStore('files').get(picKey()); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); }
     catch { return null; }
   }
   async function putBg(blob) {
     const d = await db();
-    await new Promise((res, rej) => { const tx = d.transaction('files', 'readwrite'); if (blob) tx.objectStore('files').put(blob, 'bg'); else tx.objectStore('files').delete('bg'); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    await new Promise((res, rej) => { const tx = d.transaction('files', 'readwrite'); if (blob) tx.objectStore('files').put(blob, picKey()); else tx.objectStore('files').delete(picKey()); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
   }
 
   // ---------- the picture behind the glass ----------
@@ -90,6 +94,19 @@
     // Without rain (or without the engine), show the still picture behind the glass instead.
     // The Dark theme is plain near-black: no rain (it only shows up as smears on black).
     const dark = document.documentElement.classList.contains('theme-dark');
+    if (wallpaper === 'reze' && rainOn && !still && !dark && typeof window.Downpour === 'function') {
+      // Reze: the picture (or the fog) with its swaying effect and falling rain, on its own canvas.
+      cv.hidden = true; if (cv2) { cv2.hidden = false; }
+      try {
+        const src = bg.custom ? await loadImage(bgUrl) : bg.canvas;
+        if (id !== runId) return;
+        const w2 = cv2.clientWidth || w, h2 = cv2.clientHeight || h; cv2.width = w2; cv2.height = h2;
+        dp = new window.Downpour({ canvas: cv2, image: src, amount: LEVELS[ls('hub.rainLevel', 'heavy')] || 1 });
+        dp.start(); glow.style.visibility = 'hidden';
+      } catch { if (cv2) cv2.hidden = true; dp = null; glow.style.visibility = ''; }
+      return;
+    }
+    if (cv2) cv2.hidden = true;
     if (!rainOn || still || dark || typeof window.RaindropFX !== 'function') {
       cv.hidden = true;
       if (bg.custom && !dark) { glow.style.background = `center / cover no-repeat url(${bg.canvas.toDataURL('image/jpeg', 0.85)})`; }
@@ -117,6 +134,7 @@
   function stopRain() {
     runId++;
     if (fx) { fx.running = false; try { fx.stop && fx.stop(); } catch { /* ignore */ } fx = null; }
+    if (dp) { try { dp.destroy(); } catch { /* ignore */ } dp = null; if (cv2) { const fresh = cv2.cloneNode(); cv2.replaceWith(fresh); cv2 = fresh; } }
     glow.style.visibility = '';
   }
 
@@ -124,12 +142,14 @@
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
+      if (dp) { dp.resize(cv2.clientWidth, cv2.clientHeight); return; }
       if (fx && fx.running) { const w = cv.clientWidth, h = cv.clientHeight; cv.width = w; cv.height = h; try { fx.resize(w, h); } catch { startRain(); } }
       else startRain();
     }, 250);
   });
   // Pause while the app is hidden; resume exactly one loop when it's back.
   document.addEventListener('visibilitychange', () => {
+    if (dp) { if (document.hidden) dp.stop(); else dp.start(); return; }
     if (!fx) return;
     try {
       if (document.hidden) { if (fx.running) { fx.running = false; fx.stop(); } }
@@ -148,6 +168,15 @@
     });
   }
   const theme = document.getElementById('theme-pick');
+  // The quick switch in the sidebar drives the same setting as Settings → Look → Theme.
+  const sw = document.getElementById('theme-switch');
+  const syncSwitch = () => { if (sw) sw.setAttribute('aria-checked', String(document.documentElement.classList.contains('theme-dark'))); };
+  syncSwitch();
+  if (sw && theme) sw.addEventListener('click', () => {
+    theme.value = document.documentElement.classList.contains('theme-dark') ? 'fog' : 'dark';
+    theme.dispatchEvent(new Event('change'));
+  });
+  if (theme) theme.addEventListener('change', () => setTimeout(syncSwitch, 0)); // after the theme has switched
   if (theme) {
     theme.value = ls('hub.theme', 'fog') === 'dark' ? 'dark' : 'fog';
     theme.addEventListener('change', () => {
@@ -171,7 +200,8 @@
   const status = document.getElementById('bg-status');
   async function showStatus() {
     const b = await getBg();
-    if (status) status.textContent = b ? `Using your picture (${Math.round(b.size / 1024)} KB), saved on this device only.` : 'Using the built-in fog.';
+    const which = wallpaper === 'reze' ? 'Reze' : 'Raindrops';
+    if (status) status.textContent = b ? `${which} wallpaper: using your picture (${Math.round(b.size / 1024)} KB), saved on this device only.` : `${which} wallpaper: using the built-in fog. Choose its picture below.`;
     if (clear) clear.hidden = !b;
   }
   if (pick) {
@@ -184,6 +214,15 @@
   }
   if (clear) clear.addEventListener('click', async () => { await putBg(null); await showStatus(); startRain(); });
   showStatus();
+  const wall = document.getElementById('wall-pick');
+  if (wall) {
+    wall.value = wallpaper;
+    wall.addEventListener('change', async () => {
+      wallpaper = wall.value === 'reze' ? 'reze' : 'raindrops';
+      try { localStorage.setItem('hub.wallpaper', JSON.stringify(wallpaper)); } catch { /* ignore */ }
+      await showStatus(); startRain();
+    });
+  }
 
   // RaindropFX loads from a CDN; wait for it briefly, then start (falls back to the still picture).
   let tries = 0;

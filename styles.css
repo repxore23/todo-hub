@@ -55,7 +55,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   content: ""; position: absolute; inset: 0;
   background: radial-gradient(70vw 35vh at 25% 100%, rgba(0, 0, 0, 0.45), transparent 70%);
 }
-#rain { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+#rain, #rain2 { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 
 /* Dark theme (Settings → Look): near-black, no fog, quiet panels */
 html.theme-dark {
@@ -117,11 +117,11 @@ html.theme-dark .onething-btn { background: rgba(255, 255, 255, 0.04); }
 .cat-list button[aria-pressed="true"] { background: var(--glass-2); color: var(--ink); }
 .cat-list .n { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--faint); }
 .swatch { width: 9px; height: 9px; border-radius: 3px; flex: none; }
-.side-foot { display: flex; gap: 8px; align-items: center; }
+.side-foot { display: flex; gap: 6px; align-items: center; }
 
 .sync {
   all: unset; cursor: pointer; flex: 1; min-width: 0;
-  display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px;
+  display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 12px;
   background: var(--glass); box-shadow: inset 0 0 0 1px var(--stroke); font-size: 13px; color: var(--muted);
 }
 .sync span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -131,6 +131,23 @@ html.theme-dark .onething-btn { background: rgba(255, 255, 255, 0.04); }
 .sync.warn .dot { background: var(--amber); }
 .sync.err .dot { background: var(--pink); }
 @keyframes pulse { 50% { opacity: .35; } }
+/* No status dot any more: only a problem changes the text colour */
+.sync.err { color: var(--pink); }
+.sync.busy #sync-text { animation: pulse 1.4s infinite; }
+/* Dark mode switch beside Sync */
+.theme-switch {
+  all: unset; cursor: pointer; flex: none; position: relative; width: 36px; height: 22px; border-radius: 999px;
+  background: var(--glass); box-shadow: inset 0 0 0 1px var(--stroke); transition: background 0.25s;
+}
+.theme-switch .knob {
+  position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(238, 241, 230, 0.85); color: #1a2117; transition: transform 0.25s ease, background 0.25s;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.theme-switch .knob svg { width: 11px; height: 11px; stroke-width: 2.2; }
+.theme-switch[aria-checked="true"] { background: rgba(196, 211, 174, 0.35); }
+.theme-switch[aria-checked="true"] .knob { transform: translateX(14px); background: var(--violet-2); }
+.theme-switch:focus-visible { outline: 2px solid var(--violet-2); outline-offset: 2px; }
 
 .icon-btn { all: unset; cursor: pointer; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: var(--muted); background: var(--glass); box-shadow: inset 0 0 0 1px var(--stroke); }
 .icon-btn:hover { color: var(--ink); }
@@ -220,19 +237,34 @@ h2 { margin: 0; font-family: var(--font-display); font-size: 15px; font-weight: 
 /* Week ahead: seven compact day cells with dots */
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 /* Full-width week strip: a slim row, with the title beside the days instead of above them */
-.week-card { display: flex; align-items: center; gap: 20px; padding: 12px 20px; }
+.week-card { display: flex; align-items: stretch; gap: 20px; padding: 12px 20px; }
+.week-card .card-head { align-self: center; }
 .week-card .card-head { margin: 0; flex: none; flex-direction: column; gap: 2px; width: 92px; }
 .week-card .week { flex: 1; min-width: 0; }
 @media (max-width: 860px) { .week-card { flex-direction: column; align-items: stretch; gap: 10px; } .week-card .card-head { flex-direction: row; width: auto; } }
 .day {
-  min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 8px; border-radius: 12px; cursor: default;
+  min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 9px 8px 9px; border-radius: 12px; cursor: default;
+  background: rgba(10, 16, 10, 0.18);
 }
-.day:hover { background: rgba(255, 255, 255, 0.05); }
-.day.today { background: rgba(185, 199, 165, 0.14); }
-.dow { font-size: 11px; font-weight: 600; color: var(--faint); }
+.day:hover { background: rgba(255, 255, 255, 0.06); }
+.day.today { background: rgba(185, 199, 165, 0.16); box-shadow: inset 0 0 0 1px rgba(220, 232, 205, 0.18); }
+.day-head { display: flex; align-items: baseline; justify-content: center; gap: 6px; }
+.dow { font-size: 12px; font-weight: 700; color: var(--muted); text-shadow: 0 1px 6px rgba(8, 12, 7, 0.7); }
 .day.today .dow { color: var(--violet-2); }
-.dnum { font-family: var(--font-display); font-size: 18px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.day.free .dnum { color: var(--faint); }
+.dnum { font-family: var(--font-display); font-size: 19px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); text-shadow: 0 1px 8px rgba(8, 12, 7, 0.7); }
+.day.free .dnum { color: var(--muted); }
+/* What's due that day, by name */
+.wk-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; min-height: 18px; }
+.wk-item { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; line-height: 1.25; color: var(--ink); }
+.wk-sw { width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
+.wk-item.class .wk-sw { border-radius: 2px; transform: rotate(45deg); }
+.wk-item.hi .wk-t { font-weight: 700; }
+.wk-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-more { font-size: 11px; color: var(--muted); padding-left: 12px; }
+.wk-load { height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-top: auto; }
+.wk-load i { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--violet-2), var(--amber)); }
+.day .dots { display: none; }
+@media (max-width: 860px) { .wk-items { display: none; } .day .dots { display: flex; } .day { align-items: center; } }
 .dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; min-height: 22px; align-content: flex-start; padding-top: 4px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .dot.hi { box-shadow: 0 0 0 2px rgba(214, 138, 108, 0.55); }
@@ -273,7 +305,22 @@ body.one-mode .chips { display: none; }
 .tl-line { position: absolute; left: 0; right: 0; top: 8px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, var(--violet-2), rgba(220, 232, 205, 0.15)); }
 .tl-today { position: absolute; left: 0; top: 16px; font-size: 11.5px; font-weight: 600; color: var(--violet-2); }
 .tl-mark { position: absolute; top: 0; height: 20px; width: 0; cursor: default; }
-.tl-dot { position: absolute; left: -6px; top: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px rgba(14, 19, 12, 0.6); }
+/* Water drops on the glass, like the rain behind: clear (the background shows through, a touch brighter),
+   a thin dark rim, a tiny sharp highlight top-left, light gathering at the bottom, and only a hint of the course colour. */
+.tl-dot {
+  position: absolute; left: -8px; top: 1px; width: 16px; height: 16px; border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.95) 0 1.6px, rgba(255, 255, 255, 0) 2.6px),
+    radial-gradient(ellipse 60% 38% at 52% 78%, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0) 70%),
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--c) 14%, transparent) 0 52%, rgba(10, 16, 10, 0.18) 78%, rgba(6, 10, 6, 0.5) 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.25),
+    0 1.5px 2px rgba(0, 0, 0, 0.28),
+    0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(0.6px) brightness(1.18) saturate(1.25) contrast(1.05);
+  -webkit-backdrop-filter: blur(0.6px) brightness(1.18) saturate(1.25) contrast(1.05);
+}
 .exam-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; }
 .exam-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto 76px; gap: 12px; align-items: baseline; padding: 9px 4px; }
 .exam-row + .exam-row { border-top: 1px solid var(--stroke); }
@@ -582,3 +629,17 @@ select option { background: #1a2017; }
 .side, .card, .bar, .quickadd, .onething-btn { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
 .card { background: rgba(14, 19, 12, 0.36); }
 .side { background: rgba(16, 21, 14, 0.34); }
+
+/* Arrange panels: drag the main dashboard panels between the two columns */
+.arrange-bar {
+  position: sticky; bottom: 16px; z-index: 15; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin: 0 auto; width: fit-content; max-width: 100%; padding: 8px 8px 8px 16px; border-radius: 999px;
+  background: rgba(14, 19, 12, 0.72); box-shadow: inset 0 0 0 1px var(--stroke-2), 0 10px 30px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: 13px; color: var(--muted);
+}
+body.arranging .hero-grid .stack { min-height: 120px; border-radius: var(--radius); outline: 1px dashed rgba(220, 232, 205, 0.22); outline-offset: 6px; }
+body.arranging #focus-card, body.arranging #workload-card, body.arranging #labs-card, body.arranging #exams-card {
+  cursor: grab; outline: 1.5px dashed rgba(196, 211, 174, 0.55); outline-offset: -1.5px; user-select: none;
+}
+body.arranging .hero-grid .card > * { pointer-events: none; }
+body.arranging .card.dragging { opacity: 0.45; }

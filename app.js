@@ -38,7 +38,7 @@
   }
 
   // ---------- state ----------
-  const APP_VERSION = 'hub-v32';
+  const APP_VERSION = 'hub-v33';
   const emptyData = () => ({ app: 'todo-hub', version: 1, updatedAt: 0, tasks: [], processedNotes: [], feedback: [], log: [] });
   // Shared notes: short dated lines both Claudes (and the user) add so the other one has the context.
   const LOG_MAX = 60;
@@ -98,6 +98,7 @@
       dateKind: ['due', 'aim'].includes(t.dateKind) ? t.dateKind : '', // due = real deadline, aim = own target; '' = guess
       total: Math.max(0, Math.min(200, Math.round(Number(t.total) || 0))), // parts for a progress task; 0 = guess
       prog: Math.max(0, Math.min(200, Math.round(Number(t.prog) || 0))), // parts finished so far
+      start: isDate(t.start) ? t.start : null, // can't be started before this date (e.g. a post-lab quiz before the lab)
       createdAt: Number(t.createdAt) || Date.now(),
     };
   }
@@ -245,23 +246,33 @@
         if (Number(c.total) > 0) task.total = Math.round(Number(c.total));
         if (c.note) task.note = String(c.note).slice(0, 1000);
         if (c.repeat === 'weekly') task.repeat = 'weekly';
-        if (c.kind === 'shift') task.kind = 'shift';
+        if (c.kind === 'shift' || c.kind === 'class') task.kind = c.kind;
+        if (isDate(c.start)) task.start = c.start;
         ops.push({ type: 'add', task }); work.push(task); did.push(`added “${task.title}”`);
         continue;
       }
       const t = findTask(c.task || c.id || c.title, work);
       if (!t) { skipped.push(`couldn't find “${c.task || c.title || '?'}”`); continue; }
       let op = null;
+      // When it was actually finished ("doneAt"/"date": YYYY-MM-DD or a full time), so late-night work and things
+      // ticked off the next day land on the right day. A plain date counts as midday that day.
+      const whenDone = (() => {
+        const v = c.doneAt || c.date || c.on;
+        if (!v) return Date.now();
+        if (isDate(String(v))) { const d = parse(String(v)); d.setHours(12, 0, 0, 0); return d.getTime(); }
+        const ms = typeof v === 'number' ? v : Date.parse(String(v));
+        return Number.isFinite(ms) && ms <= Date.now() + 864e5 ? ms : Date.now();
+      })();
       if (action === 'skip') {
-        const f = { done: true, skipped: true, doneAt: Date.now(), focus: false };
+        const f = { done: true, skipped: true, doneAt: whenDone, focus: false };
         if (c.note) f.note = String(c.note).slice(0, 1000);
         op = { type: 'patch', id: t.id, fields: f }; did.push(`skipped “${t.title}”`);
       } else if (action === 'resolve') {
-        const f = { done: true, doneAt: Date.now(), focus: false };
+        const f = { done: true, doneAt: whenDone, focus: false };
         if (c.note) f.note = String(c.note).slice(0, 1000);
         op = { type: 'patch', id: t.id, fields: f }; did.push(`resolved “${t.title}”`);
       } else if (action === 'complete' || action === 'done') {
-        const f = { done: true, doneAt: Date.now() };
+        const f = { done: true, doneAt: whenDone };
         if (c.note) f.note = String(c.note).slice(0, 1000);
         op = { type: 'patch', id: t.id, fields: f }; did.push(`finished “${t.title}”`);
       } else if (action === 'reopen' || action === 'undone') {
@@ -270,7 +281,11 @@
         op = { type: 'delete', id: t.id }; did.push(`removed “${t.title}”`);
       } else if (action === 'update' || action === 'edit') {
         const f = {};
-        if (c.title && c.task && String(c.title).trim() && c.title !== t.title) f.title = String(c.title).trim().slice(0, 300);
+        // Rename: "title" (with "task" naming the old one), or "rename" / "newTitle".
+        const nt = c.rename || c.newTitle || c.new_title || (c.task ? c.title : '');
+        if (nt && String(nt).trim() && String(nt).trim() !== t.title) f.title = String(nt).trim().slice(0, 300);
+        if (c.start === 'none' || c.start === null) f.start = null; else if (isDate(c.start)) f.start = c.start;
+        if (c.doneAt && t.done) f.doneAt = whenDone; // fix the day something was logged as finished
         if (c.due === 'none' || c.due === null) f.due = null; else if (isDate(c.due)) f.due = c.due;
         if (c.category) f.category = cleanCat(c.category);
         if (c.priority) f.priority = normPri(c.priority);
@@ -287,7 +302,7 @@
         if (c.progress !== undefined && c.progress !== '' && !Number.isNaN(Number(c.progress))) {
           const tot = Number(c.total) > 0 ? Number(c.total) : totalOf(t);
           f.prog = Math.max(0, Math.round(Number(c.progress)));
-          if (tot && f.prog >= tot) { f.prog = tot; f.done = true; f.doneAt = Date.now(); }
+          if (tot && f.prog >= tot) { f.prog = tot; f.done = true; f.doneAt = whenDone; }
         }
         if (!Object.keys(f).length) { skipped.push(`nothing to change on “${t.title}”`); continue; }
         op = { type: 'patch', id: t.id, fields: f }; did.push(`updated “${t.title}”`);
@@ -372,7 +387,7 @@
   const ABOUT_FOR_CLAUDE = [
     'This is the To-Do Hub task list (app: https://repxore23.github.io/todo-hub/). It is the single source of truth for the user\'s to-dos and deadlines; it replaces the old "To-do & deadlines" doc.',
     'You cannot edit this file. To change the list, create a NEW Google Drive file titled todo-hub-inbox-YYYYMMDD-HHMM.json (contentMimeType text/plain, disableConversionToGoogleType true) containing {"changes":[...]}. The app applies it next time it opens, then deletes it.',
-    'Change actions: {"action":"add","title":...,"due":"YYYY-MM-DD","category":...,"priority":"high|med|low","dateKind":"due|aim","repeat":"weekly","est":minutes} · {"action":"complete","task":"<exact title>","note":...} · {"action":"skip","task":...,"note":...} when the user won\'t do it (not counted as done) · {"action":"update","task":"<exact title>", only changed fields; "due":"none" clears; "focus":"yes|no"; "progress":N; "off":true for a shift day off; "note":...} · {"action":"resolve","task":...,"note":...} for missed/missing items · {"action":"reopen"|"delete","task":...} · {"action":"feedback","type":"look|feature|issue|idea","text":...} for comments about the app itself · {"action":"log","text":"<one short line>"} to add to the shared notes.',
+    'Change actions: {"action":"add","title":...,"due":"YYYY-MM-DD","category":...,"priority":"high|med|low","dateKind":"due|aim","repeat":"weekly","est":minutes} · {"action":"complete","task":"<exact title>","note":...,"doneAt":"YYYY-MM-DD" if it was finished on an earlier day} ·{"action":"skip","task":...,"note":...} when the user won\'t do it (not counted as done) · {"action":"update","task":"<exact title>", only changed fields; "due":"none" clears; "focus":"yes|no"; "progress":N; "off":true for a shift day off; "rename":"<new title>"; "start":"YYYY-MM-DD" if it can\'t be started before then (e.g. a post-lab quiz before its lab); "doneAt" to fix the day it was finished; "note":...} ·{"action":"resolve","task":...,"note":...} for missed/missing items · {"action":"reopen"|"delete","task":...} · {"action":"feedback","type":"look|feature|issue|idea","text":...} for comments about the app itself · {"action":"log","text":"<one short line>"} to add to the shared notes.',
     'Shared notes ("log" field): short dated lines about the user\'s situation, decisions, preferences and plans, written by the user, the in-app Claude box and Claude chat, so each knows what the other heard. Read them before answering. Add one (action "log") when the user says something that matters later and doesn\'t belong on a single task; skip small talk and anything already logged.',
     'Meanings: "due" = real deadline (overdue when missed); "aim" = the user\'s own target (never overdue). Reminders ("info only", "last day"), work shifts and class sessions (kind "class": a lab or tutorial itself, e.g. "Lab 5: Gel electrophoresis", attended on its date) are events, never complete them; they clear after their day. Pre-lab quizzes, post-lab sheets and lab assignments are normal tasks. If the user missed a lab/tutorial, update it with "kind":"issue" and a "note". Progress tasks (lecture batches) use "progress", not complete. Read each task\'s "note" for context the user wrote. Only count real deadlines as overdue.',
   ].join(' ');
@@ -643,8 +658,10 @@ Turn the message into changes to the list.
   }
 
   // ---------- rendering ----------
-  // Earthy, desaturated course colours that sit in the fog (sage, mist teal, clay, ochre, slate, rose, sand, moss…).
-  const PALETTE = ['#b5c49a', '#8fbdb3', '#d49a7c', '#d3b46e', '#97abcb', '#c79aac', '#bfae8c', '#8fa86f', '#a9a3c9', '#9ec7cc'];
+  // One family of colours taken from the rainy window: greens, teals and sand, told apart mostly by shade.
+  // Courses get the greens and teals; Admin and Personal get quiet stone tones so they recede.
+  const PALETTE = ['#8fc4b4', '#a7c98a', '#d9c690', '#7fa9a6', '#c3d6a4', '#b9c9b8', '#9fb88f', '#cbbf99'];
+  const NEUTRAL = { admin: '#a9ad9f', personal: '#c4b9a3' };
   function categories() {
     const s = new Set();
     data.tasks.forEach((t) => { if (t.category) s.add(t.category); });
@@ -652,7 +669,8 @@ Turn the message into changes to the list.
   }
   function colorMap() {
     const m = {};
-    categories().forEach((c, i) => { m[c] = PALETTE[i % PALETTE.length]; });
+    let i = 0;
+    categories().forEach((c) => { m[c] = NEUTRAL[c.toLowerCase()] || PALETTE[i++ % PALETTE.length]; });
     return m;
   }
   const byPriority = (a, b) => (PRI_RANK[a.priority] - PRI_RANK[b.priority]) || (a.due || '9999').localeCompare(b.due || '9999') || a.createdAt - b.createdAt;
@@ -664,12 +682,38 @@ Turn the message into changes to the list.
     return e;
   }
 
+  // The small line above the date: changes with the time of day (and a little with what's on), picked so it stays
+  // the same within a part of the day instead of flickering on every refresh.
+  const GREETINGS = {
+    late: ['Up late', 'Still going', 'Quiet hours', 'The house is asleep', 'Late one tonight', 'Night owl hours', 'Just you and the rain'],
+    early: ['Early start', 'Up before the city', 'Quiet morning', 'First light', 'Early one today'],
+    morning: ['Good morning', 'Morning', 'Fresh start', 'New day', 'Morning, take it slow', 'One thing at a time today'],
+    afternoon: ['Good afternoon', 'Afternoon', 'Afternoon stretch', 'Halfway through the day', 'Steady afternoon'],
+    evening: ['Good evening', 'Evening', 'Evening session', 'Winding down', 'Rain’s still going'],
+    night: ['Late evening', 'Getting late', 'Last stretch of the day', 'Night', 'One more, then rest'],
+  };
+  function greeting(now) {
+    const h = now.getHours();
+    const part = h < 5 ? 'late' : h < 8 ? 'early' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'night';
+    const pool = [...GREETINGS[part]];
+    const t = todayStr(); const dow = now.getDay();
+    const shift = data.tasks.find((x) => isShift(x) && x.due === t && !x.off);
+    const dueToday = data.tasks.filter((x) => !x.done && x.due === t && !EVENT_KINDS.includes(kindOf(x))).length;
+    if (shift && h < 16) pool.push('Work later today', 'Shift later, ease in');
+    if (!dueToday && h < 21) pool.push('Nothing due today', 'Clear day ahead');
+    if (dow === 5 && h >= 12) pool.push('Almost the weekend');
+    if ((dow === 0 || dow === 6) && h < 17) pool.push('Weekend', 'Slow weekend');
+    if (dow === 1 && h < 12) pool.push('New week');
+    let hsh = 0; for (const ch of t + part) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
+    return pool[hsh % pool.length];
+  }
+
   function render() {
     const rops = recurringOps();
     if (rops.length) { commit(rops); return; } // commit re-renders; nextMade stops this repeating
     const now = new Date();
     const h = now.getHours();
-    $('greet').textContent = h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    $('greet').textContent = greeting(now);
     $('date-label').textContent = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
     const cats = categories();
@@ -903,7 +947,9 @@ Turn the message into changes to the list.
       const dow = i === 0 ? 'Today' : date.toLocaleDateString(undefined, { weekday: 'short' });
       col.title = `${dow} ${date.getDate()}` + (work.length ? '\n' + work.map((x) => `• ${x.title}${x.category ? ` (${x.category})` : ''}`).join('\n') : '\nNothing due')
         + (shifts.length ? '\n' + shifts.map((s) => `⏱ ${s.title}`).join('\n') : '');
-      col.append(el('span', 'dow', dow), el('span', 'dnum', String(date.getDate())));
+      const head = el('div', 'day-head'); head.append(el('span', 'dow', dow), el('span', 'dnum', String(date.getDate())));
+      col.append(head);
+      // Phones: one dot per item. Wider screens: what's actually due, by name (labs first get a flask).
       const dots = el('div', 'dots');
       work.forEach((x) => {
         const dot = el('i', 'dot' + (x.priority === 'high' ? ' hi' : ''));
@@ -911,9 +957,28 @@ Turn the message into changes to the list.
         dots.append(dot);
       });
       col.append(dots);
+      const items = el('ul', 'wk-items');
+      const short = (x) => x.title.replace(/\s*\((?:[^)]*)\)\s*/g, ' ').replace(/^(lab|tutorial)\s*#?\s*0*(\d+)\s*:\s*/i, '$1 $2: ').trim();
+      work.slice(0, 3).forEach((x) => {
+        const li = el('li', 'wk-item' + (kindOf(x) === 'class' ? ' class' : '') + (x.priority === 'high' ? ' hi' : ''));
+        li.style.setProperty('--c', colors[x.category] || 'var(--muted)');
+        li.append(el('i', 'wk-sw'), el('span', 'wk-t', short(x)));
+        items.append(li);
+      });
+      if (work.length > 3) items.append(el('li', 'wk-more', `+${work.length - 3} more`));
+      col.append(items);
       if (shifts.length) {
         const s0 = shifts[0];
         col.append(el('span', 'shift-strip' + (s0.off ? ' off' : ''), s0.off ? 'off' : shiftShort(s0)));
+      }
+      // How heavy the day is: estimated work due that day (a full bar is 4 h or more).
+      const mins = work.reduce((a, x) => a + estMinutes(x), 0);
+      if (mins > 0) {
+        const load = el('div', 'wk-load'); const fill = el('i');
+        fill.style.width = Math.min(100, (mins / 240) * 100) + '%';
+        load.append(fill); load.title = `About ${fmtMin(mins)} of work due`;
+        col.append(load);
+        col.title += `\nAbout ${fmtMin(mins)} of work`;
       }
       box.append(col);
     });
@@ -994,8 +1059,20 @@ Turn the message into changes to the list.
 
   // Quick wins: short tasks whose deadline is still more than a week away.
   // Once a deadline is within 7 days the task shows in Coming up instead, then in Today's focus.
+  // The day a task can first be started: its own "start", or for post-lab work the date of the matching lab
+  // session that hasn't happened yet (e.g. "Lab 05 Post-lab Quiz" waits for "Lab 5: …" on Dec 2).
+  function startDate(x) {
+    if (x.start) return x.start;
+    if (!/post-?lab|after (the )?lab|can'?t start before/i.test(`${x.title} ${x.note}`)) return null;
+    const t = todayStr(); const num = (s) => { const m = String(s).match(/lab\s*#?\s*0*(\d+)/i); return m ? m[1] : null; };
+    const n = num(x.title);
+    const lab = data.tasks.filter((y) => kindOf(y) === 'class' && y.category === x.category && y.due && y.due >= t && (!n || num(y.title) === n))
+      .sort(byDue)[0];
+    return lab ? lab.due : null;
+  }
+  const notStartedYet = (x) => { const s = startDate(x); return Boolean(s && s > todayStr()); };
   function quickWins(t) {
-    return data.tasks.filter((x) => !x.done && !x.focus && !EVENT_KINDS.includes(kindOf(x)) && x.due && x.due > addDays(t, 7)
+    return data.tasks.filter((x) => !x.done && !x.focus && !EVENT_KINDS.includes(kindOf(x)) && x.due && x.due > addDays(t, 7) && !notStartedYet(x)
       && estMinutes(x) <= 60 && !/info only/i.test(x.title)
       && (filterCat === 'all' || x.category === filterCat)).sort(byDue);
   }
@@ -1751,9 +1828,70 @@ Turn the message into changes to the list.
   // The two top columns change height with what's due. Put Workload under whichever is shorter,
   // so there's never a big empty gap beside one of them. (One column on narrow screens: keep it last.)
   // Tests & exams joins in too; on one-column screens it goes back to its full-width spot.
+  // ---------- your own layout: drag panels between the two columns (Settings → Arrange panels) ----------
+  const PANELS = ['focus-card', 'workload-card', 'labs-card', 'exams-card'];
+  function applyLayout(lay) {
+    const L = $('hero-left'), R = $('hero-right');
+    const placed = new Set();
+    for (const [col, ids] of [[L, lay.L || []], [R, lay.R || []]]) {
+      ids.forEach((id) => { const p = $(id); if (p && PANELS.includes(id)) { col.append(p); placed.add(id); } });
+    }
+    PANELS.forEach((id) => { if (!placed.has(id) && $(id)) L.append($(id)); }); // anything new goes on the left
+    $('exams-card').classList.add('in-col');
+  }
+  function saveLayout() {
+    const ids = (col) => [...col.children].map((c) => c.id).filter((id) => PANELS.includes(id));
+    LS.set('hub.layout', { L: ids($('hero-left')), R: ids($('hero-right')) });
+  }
+  let arranging = false; let dragged = null;
+  function setArranging(on) {
+    arranging = on;
+    document.body.classList.toggle('arranging', on);
+    $('arrange-bar').hidden = !on;
+    PANELS.forEach((id) => { const p = $(id); if (p) p.draggable = on; });
+    if (on) {
+      location.hash = '#dashboard';
+      // Tests & exams may be full width below the columns: put it in a column so it can be dragged too.
+      const ex = $('exams-card');
+      if (![$('hero-left'), $('hero-right')].includes(ex.parentNode)) { $('hero-right').append(ex); ex.classList.add('in-col'); }
+      if (!LS.get('hub.layout', null)) saveLayout();
+    }
+    track(on ? 'layout.arrange' : 'layout.done');
+  }
+  function resetLayout() {
+    LS.set('hub.layout', null);
+    const ex = $('exams-card'), home = $('exams-home');
+    $('hero-left').append($('focus-card'), $('workload-card')); $('hero-right').append($('labs-card'));
+    home.parentNode.insertBefore(ex, home); ex.classList.remove('in-col');
+    balanceHero();
+    if (arranging) setArranging(false); // back to the automatic layout; Arrange again to make a new one
+    toast('Layout reset');
+  }
+  for (const col of ['hero-left', 'hero-right'].map($)) {
+    col.addEventListener('dragover', (e) => {
+      if (!arranging || !dragged) return;
+      e.preventDefault();
+      // Drop above the first panel whose middle is below the pointer.
+      const after = [...col.children].filter((c) => c !== dragged && !c.hidden).find((c) => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+      if (after) col.insertBefore(dragged, after); else col.append(dragged);
+    });
+    col.addEventListener('drop', (e) => { if (arranging) { e.preventDefault(); saveLayout(); } });
+  }
+  PANELS.forEach((id) => {
+    const p = $(id); if (!p) return;
+    p.addEventListener('dragstart', (e) => { if (!arranging) return; dragged = p; p.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); });
+    p.addEventListener('dragend', () => { p.classList.remove('dragging'); dragged = null; if (arranging) saveLayout(); });
+  });
+  $('arrange-btn').onclick = () => { $('settings').close(); setArranging(true); };
+  $('arrange-done').onclick = () => setArranging(false);
+  $('arrange-reset').onclick = resetLayout;
+  $('layout-reset').onclick = () => { resetLayout(); };
+
   function balanceHero() {
     const L = $('hero-left'), R = $('hero-right'), w = $('workload-card'), ex = $('exams-card'), home = $('exams-home');
     if (!L || !R || !w || !ex || !home) return;
+    const lay = LS.get('hub.layout', null);
+    if (lay) { applyLayout(lay); return; } // your own arrangement wins over the automatic balancing
     if (window.matchMedia('(max-width: 1100px)').matches) {
       R.append(w);
       home.parentNode.insertBefore(ex, home);
@@ -1825,7 +1963,7 @@ Turn the message into changes to the list.
         m.append(el('i', 'tl-dot'));
         tl.append(m);
         const li = el('li', 'exam-row');
-        const dot = el('i', 'exam-dot'); dot.style.background = c;
+        const dot = el('i', 'exam-dot'); dot.style.backgroundColor = c;
         li.append(dot, el('span', 'exam-title', x.title), el('span', 'exam-date', dueLabel(x.due)), el('span', 'exam-when' + (d <= 7 ? ' near' : ''), when));
         list.append(li);
       });
@@ -1917,7 +2055,7 @@ Turn the message into changes to the list.
   const doable = (x) => !x.done && !expired(x) && !EVENT_KINDS.includes(kindOf(x));
   function pickOne() {
     const t = todayStr();
-    return data.tasks.filter((x) => doable(x) && !notNow.has(x.id)).sort((a, b) => scoreTask(b, t) - scoreTask(a, t))[0];
+    return data.tasks.filter((x) => doable(x) && !notNow.has(x.id) && !notStartedYet(x)).sort((a, b) => scoreTask(b, t) - scoreTask(a, t))[0];
   }
   function reasonFor(x, t) {
     if (hardLate(x)) return 'Overdue';
@@ -2033,7 +2171,7 @@ Turn the message into changes to the list.
     const s = stats(); const c = s.counts; const t = todayStr();
     const lines = [];
     const phone = window.matchMedia('(max-width: 860px)').matches;
-    lines.push('# To-Do Hub feedback report');
+    lines.push('# Pane feedback report');
     lines.push(`Made ${new Date().toLocaleString()} · app ${APP_VERSION} · ${phone ? 'phone' : 'desktop'} ${innerWidth}×${innerHeight} · ${navigator.userAgent.match(/(Chrome|Safari|Firefox|Edg)\/[\d.]+/)?.[0] || 'browser'}`);
     lines.push('');
     lines.push(`## Feedback (${data.feedback.length})`);
