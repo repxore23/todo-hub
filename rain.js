@@ -87,6 +87,8 @@
   async function startRain() {
     stopRain();
     const id = ++runId;
+    // Lets the Night theme tint each wallpaper its own way (the green Raindrops one needs its colour taken out first).
+    document.documentElement.classList.toggle('wall-raindrops', wallpaper !== 'reze');
     cv.hidden = false; // measure the canvas itself (the page's scrollbar makes it a bit narrower than the window)
     const w = cv.clientWidth || window.innerWidth; const h = cv.clientHeight || window.innerHeight;
     const bg = await backgroundCanvas(w, h);
@@ -171,20 +173,32 @@
   const theme = document.getElementById('theme-pick');
   // The quick switch in the sidebar drives the same setting as Settings → Look → Theme.
   const sw = document.getElementById('theme-switch');
-  const syncSwitch = () => { if (sw) sw.setAttribute('aria-checked', String(document.documentElement.classList.contains('theme-dark'))); };
+  // Night (its own button next to it): the wallpaper and rain stay, darkened to purple-black.
+  const nightBtn = document.getElementById('night-btn');
+  const root = document.documentElement;
+  const syncSwitch = () => {
+    if (sw) sw.setAttribute('aria-checked', String(root.classList.contains('theme-dark')));
+    if (nightBtn) nightBtn.setAttribute('aria-pressed', String(root.classList.contains('theme-night')));
+  };
   syncSwitch();
   if (sw && theme) sw.addEventListener('click', () => {
-    theme.value = document.documentElement.classList.contains('theme-dark') ? 'fog' : 'dark';
+    theme.value = root.classList.contains('theme-dark') ? 'fog' : 'dark';
+    theme.dispatchEvent(new Event('change'));
+  });
+  if (nightBtn && theme) nightBtn.addEventListener('click', () => {
+    theme.value = root.classList.contains('theme-night') ? 'fog' : 'night';
     theme.dispatchEvent(new Event('change'));
   });
   if (theme) theme.addEventListener('change', () => setTimeout(syncSwitch, 0)); // after the theme has switched
   if (theme) {
-    theme.value = ls('hub.theme', 'fog') === 'dark' ? 'dark' : 'fog';
+    const saved = ls('hub.theme', 'fog');
+    theme.value = saved === 'dark' || saved === 'night' ? saved : 'fog';
     theme.addEventListener('change', () => {
-      const dark = theme.value === 'dark';
-      try { localStorage.setItem('hub.theme', JSON.stringify(theme.value)); } catch { /* ignore */ }
-      document.documentElement.classList.toggle('theme-dark', dark);
-      const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = dark ? '#0a0c09' : '#1d251a';
+      const v = theme.value;
+      try { localStorage.setItem('hub.theme', JSON.stringify(v)); } catch { /* ignore */ }
+      root.classList.toggle('theme-dark', v === 'dark');
+      root.classList.toggle('theme-night', v === 'night');
+      const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = v === 'dark' ? '#0a0c09' : v === 'night' ? '#0c0812' : '#1d251a';
       startRain();
     });
   }

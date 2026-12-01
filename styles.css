@@ -72,6 +72,37 @@ html.theme-dark .glow { background: radial-gradient(90vw 50vh at 50% -10%, rgba(
 html.theme-dark .glow::after { display: none; }
 html.theme-dark .onething-btn { background: rgba(255, 255, 255, 0.04); }
 
+/* Night theme: the wallpaper and its rain keep running underneath, darkened to purple-black, with plum glass panels. */
+html.theme-night {
+  --bg: #0c0812;
+  --bg-2: #140e1c;
+  --on-accent: #160f20;
+  --glass: rgba(14, 8, 22, 0.46);
+  --glass-2: rgba(220, 205, 245, 0.09);
+  --stroke: rgba(215, 200, 240, 0.11);
+  --stroke-2: rgba(215, 200, 240, 0.2);
+  --ink: #f0ebf7;
+  --muted: #bfb4cf;
+  --faint: #8e83a0;
+  --violet: #b2a1d4;
+  --violet-2: #cfc2ea;
+  --grad: linear-gradient(135deg, #cfc2ea 0%, #b2a1d4 100%);
+}
+html.theme-night #rain, html.theme-night #rain2, html.theme-night .glow { filter: brightness(0.72) saturate(0.75); }
+/* The tint sits above the wallpaper canvases (same layer, later in the page) and below everything else. */
+html.theme-night body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(28, 14, 46, 0.42) 0%, rgba(16, 8, 28, 0.52) 55%, rgba(6, 3, 12, 0.68) 100%);
+}
+/* Raindrops is green: take the colour out, then multiply purple over it so it ends up purple-black, not muddy brown. */
+html.theme-night.wall-raindrops #rain, html.theme-night.wall-raindrops .glow { filter: grayscale(1) brightness(0.8) contrast(1.05); }
+html.theme-night.wall-raindrops body::after {
+  mix-blend-mode: multiply;
+  background: linear-gradient(180deg, rgb(120, 96, 160) 0%, rgb(84, 64, 118) 50%, rgb(40, 28, 60) 100%);
+}
+html.theme-night .side { background: rgba(14, 8, 22, 0.3); }
+#night-btn[aria-pressed="true"] { color: var(--violet-2); background: var(--glass-2); }
+
 
 .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
 
@@ -117,7 +148,9 @@ html.theme-dark .onething-btn { background: rgba(255, 255, 255, 0.04); }
 .cat-list button[aria-pressed="true"] { background: var(--glass-2); color: var(--ink); }
 .cat-list .n { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--faint); }
 .swatch { width: 9px; height: 9px; border-radius: 3px; flex: none; }
-.side-foot { display: flex; gap: 6px; align-items: center; }
+/* Sync gets its own line so its label ("Reconnect", "Synced") is never cut off; the icon buttons sit in a row below. */
+.side-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.side-foot .sync { flex: 1 0 100%; }
 
 .sync {
   all: unset; cursor: pointer; flex: 1; min-width: 0;

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="styles.css">
-<script>try { if (JSON.parse(localStorage.getItem('hub.theme')) === 'dark') { document.documentElement.classList.add('theme-dark'); document.querySelector('meta[name="theme-color"]').content = '#0a0c09'; } } catch (e) { /* default theme */ }</script>
+<script>try { var th = JSON.parse(localStorage.getItem('hub.theme')); if (th === 'dark') { document.documentElement.classList.add('theme-dark'); document.querySelector('meta[name="theme-color"]').content = '#0a0c09'; } else if (th === 'night') { document.documentElement.classList.add('theme-night'); document.querySelector('meta[name="theme-color"]').content = '#0c0812'; } } catch (e) { /* default theme */ }</script>
 </head>
 <body>
 <div class="glow" aria-hidden="true"></div>
@@ -41,6 +41,7 @@
     <div class="side-foot">
       <button class="sync" id="sync-btn" type="button"><span id="sync-text">Starting…</span></button>
       <button class="theme-switch" id="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode"><span class="knob"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span></button>
+      <button class="icon-btn" id="night-btn" type="button" aria-pressed="false" aria-label="Night: dark purple, keeps the wallpaper and rain" title="Night: dark purple, keeps the wallpaper and rain"><svg viewBox="0 0 24 24"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg></button>
       <button class="icon-btn" id="feedback-btn" type="button" aria-label="Feedback about the app" title="Feedback about the app"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
       <button class="icon-btn" id="settings-btn" type="button" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
@@ -244,6 +245,7 @@
       <select id="theme-pick">
         <option value="fog">Foggy sage</option>
         <option value="dark">Dark (no rain)</option>
+        <option value="night">Night (dark purple, keeps the rain)</option>
       </select>
       <label>Dashboard layout</label>
       <div class="row wrap">
