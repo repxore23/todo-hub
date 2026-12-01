@@ -1,4 +1,4 @@
-/* To-Do Hub — app logic.
+﻿/* To-Do Hub â€” app logic.
    Data lives in one JSON file in Google Drive ("todo-hub-tasks.json").
    Claude chat can request changes by creating "todo-hub-inbox-*.json" notes in Drive;
    the app applies them on sync and moves the notes to the trash. */
@@ -38,7 +38,7 @@
   }
 
   // ---------- state ----------
-  const APP_VERSION = 'hub-v36';
+  const APP_VERSION = 'hub-v37';
   const emptyData = () => ({ app: 'todo-hub', version: 1, updatedAt: 0, tasks: [], processedNotes: [], feedback: [], log: [] });
   // Shared notes: short dated lines both Claudes (and the user) add so the other one has the context.
   const LOG_MAX = 60;
@@ -228,12 +228,12 @@
       const action = String(c.action || '').toLowerCase();
       if (action === 'feedback') {
         const e = normalizeFeedback({ type: c.type || c.category, text: c.text || c.title || c.note, source });
-        if (e) { ops.push({ type: 'fb', entry: e }); did.push(`noted app feedback: “${e.text.slice(0, 60)}${e.text.length > 60 ? '…' : ''}”`); }
+        if (e) { ops.push({ type: 'fb', entry: e }); did.push(`noted app feedback: â€œ${e.text.slice(0, 60)}${e.text.length > 60 ? 'â€¦' : ''}â€`); }
         continue;
       }
       if (action === 'log' || action === 'remember') {
         const e = normalizeLog({ text: c.text || c.note || c.title, source });
-        if (e) { ops.push({ type: 'log', entry: e }); did.push(`remembered: “${e.text.slice(0, 60)}${e.text.length > 60 ? '…' : ''}”`); }
+        if (e) { ops.push({ type: 'log', entry: e }); did.push(`remembered: â€œ${e.text.slice(0, 60)}${e.text.length > 60 ? 'â€¦' : ''}â€`); }
         continue;
       }
       if (action === 'add') {
@@ -248,11 +248,11 @@
         if (c.repeat === 'weekly') task.repeat = 'weekly';
         if (c.kind === 'shift' || c.kind === 'class') task.kind = c.kind;
         if (isDate(c.start)) task.start = c.start;
-        ops.push({ type: 'add', task }); work.push(task); did.push(`added “${task.title}”`);
+        ops.push({ type: 'add', task }); work.push(task); did.push(`added â€œ${task.title}â€`);
         continue;
       }
       const t = findTask(c.task || c.id || c.title, work);
-      if (!t) { skipped.push(`couldn't find “${c.task || c.title || '?'}”`); continue; }
+      if (!t) { skipped.push(`couldn't find â€œ${c.task || c.title || '?'}â€`); continue; }
       let op = null;
       // When it was actually finished ("doneAt"/"date": YYYY-MM-DD or a full time), so late-night work and things
       // ticked off the next day land on the right day. A plain date counts as midday that day.
@@ -266,19 +266,19 @@
       if (action === 'skip') {
         const f = { done: true, skipped: true, doneAt: whenDone, focus: false };
         if (c.note) f.note = String(c.note).slice(0, 1000);
-        op = { type: 'patch', id: t.id, fields: f }; did.push(`skipped “${t.title}”`);
+        op = { type: 'patch', id: t.id, fields: f }; did.push(`skipped â€œ${t.title}â€`);
       } else if (action === 'resolve') {
         const f = { done: true, doneAt: whenDone, focus: false };
         if (c.note) f.note = String(c.note).slice(0, 1000);
-        op = { type: 'patch', id: t.id, fields: f }; did.push(`resolved “${t.title}”`);
+        op = { type: 'patch', id: t.id, fields: f }; did.push(`resolved â€œ${t.title}â€`);
       } else if (action === 'complete' || action === 'done') {
         const f = { done: true, doneAt: whenDone };
         if (c.note) f.note = String(c.note).slice(0, 1000);
-        op = { type: 'patch', id: t.id, fields: f }; did.push(`finished “${t.title}”`);
+        op = { type: 'patch', id: t.id, fields: f }; did.push(`finished â€œ${t.title}â€`);
       } else if (action === 'reopen' || action === 'undone') {
-        op = { type: 'patch', id: t.id, fields: { done: false, doneAt: null, skipped: false } }; did.push(`reopened “${t.title}”`);
+        op = { type: 'patch', id: t.id, fields: { done: false, doneAt: null, skipped: false } }; did.push(`reopened â€œ${t.title}â€`);
       } else if (action === 'delete' || action === 'remove') {
-        op = { type: 'delete', id: t.id }; did.push(`removed “${t.title}”`);
+        op = { type: 'delete', id: t.id }; did.push(`removed â€œ${t.title}â€`);
       } else if (action === 'update' || action === 'edit') {
         const f = {};
         // Rename: "title" (with "task" naming the old one), or "rename" / "newTitle".
@@ -304,9 +304,9 @@
           f.prog = Math.max(0, Math.round(Number(c.progress)));
           if (tot && f.prog >= tot) { f.prog = tot; f.done = true; f.doneAt = whenDone; }
         }
-        if (!Object.keys(f).length) { skipped.push(`nothing to change on “${t.title}”`); continue; }
-        op = { type: 'patch', id: t.id, fields: f }; did.push(`updated “${t.title}”`);
-      } else { skipped.push(`unknown action “${action}”`); continue; }
+        if (!Object.keys(f).length) { skipped.push(`nothing to change on â€œ${t.title}â€`); continue; }
+        op = { type: 'patch', id: t.id, fields: f }; did.push(`updated â€œ${t.title}â€`);
+      } else { skipped.push(`unknown action â€œ${action}â€`); continue; }
       ops.push(op); applyOp(work, op);
     }
     return { ops, did, skipped };
@@ -343,7 +343,7 @@
   async function connect() {
     if (!DRIVE_MODE) { openSettings(); return; }
     try { await requestToken(); await sync(); }
-    catch (e) { setSync('err', e && e.code === 'gis' ? 'Google sign-in didn’t load — check your connection' : 'Sign-in cancelled — tap to retry'); }
+    catch (e) { setSync('err', e && e.code === 'gis' ? 'Google sign-in didnâ€™t load â€” check your connection' : 'Sign-in cancelled â€” tap to retry'); }
   }
   async function gfetch(url, opts = {}) {
     if (!tokenValid()) throw { code: 'auth' };
@@ -387,7 +387,7 @@
   const ABOUT_FOR_CLAUDE = [
     'This is the To-Do Hub task list (app: https://repxore23.github.io/todo-hub/). It is the single source of truth for the user\'s to-dos and deadlines; it replaces the old "To-do & deadlines" doc.',
     'You cannot edit this file. To change the list, create a NEW Google Drive file titled todo-hub-inbox-YYYYMMDD-HHMM.json (contentMimeType text/plain, disableConversionToGoogleType true) containing {"changes":[...]}. The app applies it next time it opens, then deletes it.',
-    'Change actions: {"action":"add","title":...,"due":"YYYY-MM-DD","category":...,"priority":"high|med|low","dateKind":"due|aim","repeat":"weekly","est":minutes} · {"action":"complete","task":"<exact title>","note":...,"doneAt":"YYYY-MM-DD" if it was finished on an earlier day} ·{"action":"skip","task":...,"note":...} when the user won\'t do it (not counted as done) · {"action":"update","task":"<exact title>", only changed fields; "due":"none" clears; "focus":"yes|no"; "progress":N; "off":true for a shift day off; "rename":"<new title>"; "start":"YYYY-MM-DD" if it can\'t be started before then (e.g. a post-lab quiz before its lab); "doneAt" to fix the day it was finished; "note":...} ·{"action":"resolve","task":...,"note":...} for missed/missing items · {"action":"reopen"|"delete","task":...} · {"action":"feedback","type":"look|feature|issue|idea","text":...} for comments about the app itself · {"action":"log","text":"<one short line>"} to add to the shared notes.',
+    'Change actions: {"action":"add","title":...,"due":"YYYY-MM-DD","category":...,"priority":"high|med|low","dateKind":"due|aim","repeat":"weekly","est":minutes} Â· {"action":"complete","task":"<exact title>","note":...,"doneAt":"YYYY-MM-DD" if it was finished on an earlier day} Â·{"action":"skip","task":...,"note":...} when the user won\'t do it (not counted as done) Â· {"action":"update","task":"<exact title>", only changed fields; "due":"none" clears; "focus":"yes|no"; "progress":N; "off":true for a shift day off; "rename":"<new title>"; "start":"YYYY-MM-DD" if it can\'t be started before then (e.g. a post-lab quiz before its lab); "doneAt" to fix the day it was finished; "note":...} Â·{"action":"resolve","task":...,"note":...} for missed/missing items Â· {"action":"reopen"|"delete","task":...} Â· {"action":"feedback","type":"look|feature|issue|idea","text":...} for comments about the app itself Â· {"action":"log","text":"<one short line>"} to add to the shared notes.',
     'Shared notes ("log" field): short dated lines about the user\'s situation, decisions, preferences and plans, written by the user, the in-app Claude box and Claude chat, so each knows what the other heard. Read them before answering. Add one (action "log") when the user says something that matters later and doesn\'t belong on a single task; skip small talk and anything already logged.',
     'Meanings: "due" = real deadline (overdue when missed); "aim" = the user\'s own target (never overdue). Reminders ("info only", "last day"), work shifts and class sessions (kind "class": a lab or tutorial itself, e.g. "Lab 5: Gel electrophoresis", attended on its date) are events, never complete them; they clear after their day. Pre-lab quizzes, post-lab sheets and lab assignments are normal tasks. If the user missed a lab/tutorial, update it with "kind":"issue" and a "note". Progress tasks (lecture batches) use "progress", not complete. Read each task\'s "note" for context the user wrote. Only count real deadlines as overdue.',
   ].join(' ');
@@ -395,7 +395,7 @@
     await gfetch(`${UPLOAD}/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'text/plain; charset=UTF-8' }, body: JSON.stringify({ about: ABOUT_FOR_CLAUDE, ...d }, null, 1) });
   }
   function lenientJson(txt) {
-    const s = String(txt || '').replace(/^﻿/, '');
+    const s = String(txt || '').replace(/^ï»¿/, '');
     try { return JSON.parse(s); } catch { /* fall through */ }
     const a = s.indexOf('{'); const b = s.lastIndexOf('}');
     if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch { /* fall through */ } }
@@ -433,7 +433,7 @@
     }
     if (syncing) { syncAgain = true; return syncing; }
     syncing = (async () => {
-      setSync('busy', 'Syncing…');
+      setSync('busy', 'Syncingâ€¦');
       try {
         const id = await findFile();
         const remote = await readFile(id);
@@ -447,7 +447,7 @@
           if (n.error) {
             const seen = LS.get('hub.badNotes', []);
             if (!seen.includes(n.id)) {
-              from.push(`couldn't read the note “${n.name}”`); LS.set('hub.badNotes', [...seen, n.id].slice(-50));
+              from.push(`couldn't read the note â€œ${n.name}â€`); LS.set('hub.badNotes', [...seen, n.id].slice(-50));
               trackProblem(`Couldn't read a Claude chat note (${n.name})`);
             }
             continue;
@@ -473,10 +473,10 @@
         setSync('ok', 'Synced');
         autoPlan(); // once a day, after the freshest list has loaded
         render();
-        if (from.length) toast('From Claude chat: ' + from.join(' · '), 7000);
+        if (from.length) toast('From Claude chat: ' + from.join(' Â· '), 7000);
       } catch (e) {
         if (e && e.code === 'auth') setSync('warn', 'Reconnect');
-        else if (e && e.code === 'corrupt') { trackProblem('Task file in Drive was unreadable'); setSync('err', 'Task file is unreadable'); showBanner('Your task file in Google Drive couldn’t be read, so nothing was overwritten. Restore an older version of “todo-hub-tasks.json” in Drive (right-click → Manage versions).'); }
+        else if (e && e.code === 'corrupt') { trackProblem('Task file in Drive was unreadable'); setSync('err', 'Task file is unreadable'); showBanner('Your task file in Google Drive couldnâ€™t be read, so nothing was overwritten. Restore an older version of â€œtodo-hub-tasks.jsonâ€ in Drive (right-click â†’ Manage versions).'); }
         else {
           if (navigator.onLine) trackProblem(`Sync failed${e && e.status ? ` (HTTP ${e.status})` : ''}`);
           setSync('err', navigator.onLine ? 'Retry sync' : 'Offline');
@@ -562,10 +562,10 @@ Turn the message into changes to the list.
 - Resolve relative dates ("tomorrow", "Friday" = the next Friday after today) against today.
 - Kinds: "reminder" tasks are notices (they expire on their own; never complete them). "class" tasks are a lab or tutorial session the user attends on its date (they clear by themselves; never complete them; the prep and follow-up work are separate normal tasks). "progress" tasks have parts (e.g. 9 lecture recordings): set "progress" to the number of parts done so far, e.g. "3" (it completes itself at the total); otherwise leave "progress" "". "issue" tasks are missed or missing things: use action "resolve" with a short "note" saying what happened, instead of "complete".
 - If the user says anything about the To-Do Hub app itself (how it looks, how it works, a problem, an idea for it), log it with action "feedback": "title" = the feedback in one clear sentence, "category" = "look", "feature", "issue" or "idea", other fields "".
-- When the user says they're behind on lectures, add one catch-up task per course titled like "Catch-up: BIOA01 lectures 4–6" or "Catch-up: CHMA10 lectures (5 recordings)" so the app shows a progress counter.
+- When the user says they're behind on lectures, add one catch-up task per course titled like "Catch-up: BIOA01 lectures 4â€“6" or "Catch-up: CHMA10 lectures (5 recordings)" so the app shows a progress counter.
 - Read each task's "note". If a resolved note implies a follow-up (e.g. "got notes, still need to review"), add that follow-up as a new task. Leave "note" "" unless you are resolving.
 - "focus" puts a task on Today's focus (the list of what to work on today): "yes" to add it, "no" to take it off, "" to leave it. Use it when the user says they'll work on something today, or asks to plan today.
-- Shared notes: when the user tells you something that would change how to help them later and doesn't belong on one task (their situation, a decision, a preference, a plan, why something slipped, "remember that…"), add action "log" with "note" = one short line in third person (the app adds the date), e.g. "Sick this week; pushing study aims back 2–3 days". Other fields "". Not for small talk, not for things already in the shared notes, not for details that belong in a task's note.
+- Shared notes: when the user tells you something that would change how to help them later and doesn't belong on one task (their situation, a decision, a preference, a plan, why something slipped, "remember thatâ€¦"), add action "log" with "note" = one short line in third person (the app adds the date), e.g. "Sick this week; pushing study aims back 2â€“3 days". Other fields "". Not for small talk, not for things already in the shared notes, not for details that belong in a task's note.
 - Never add tasks the user didn't mention.
 "reply": one short sentence saying what changed. If the message is a question about the list, return no changes and answer it in "reply" in at most 4 short plain-text lines.`;
   }
@@ -606,13 +606,13 @@ Turn the message into changes to the list.
   function claudeError(e) {
     const s = e && e.status;
     const m = (e && e.message) || '';
-    if (s === 401) return 'That API key wasn’t accepted. Check it in Settings.';
+    if (s === 401) return 'That API key wasnâ€™t accepted. Check it in Settings.';
     if (/credit|billing|balance/i.test(m)) return 'Your API account is out of credit. Top up at console.anthropic.com.';
     if (s === 429) return 'Too many requests right now. Try again in a minute.';
     if (s === 529 || s === 503) return 'Claude is busy right now. Try again shortly.';
-    if (s === 'refusal') return 'Claude couldn’t help with that one. Try rewording it.';
-    if (s === 'parse') return 'Claude’s answer came back garbled. Try again.';
-    if (!navigator.onLine) return 'You’re offline. The Claude box needs internet.';
+    if (s === 'refusal') return 'Claude couldnâ€™t help with that one. Try rewording it.';
+    if (s === 'parse') return 'Claudeâ€™s answer came back garbled. Try again.';
+    if (!navigator.onLine) return 'Youâ€™re offline. The Claude box needs internet.';
     return 'Something went wrong talking to Claude. Try again.' + (m ? ` (${m})` : '');
   }
   async function runAsk() {
@@ -621,7 +621,7 @@ Turn the message into changes to the list.
     if (!msg) return;
     if (!LS.get('hub.apiKey', '')) { openSettings(); toast('Add your Anthropic API key here to use Ask Claude.'); return; }
     const go = $('bar-go');
-    go.disabled = true; go.textContent = 'Thinking…';
+    go.disabled = true; go.textContent = 'Thinkingâ€¦';
     try {
       const out = await callClaude(msg);
       track('box.use');
@@ -689,7 +689,7 @@ Turn the message into changes to the list.
     early: ['Early start', 'Up before the city', 'Quiet morning', 'First light', 'Early one today'],
     morning: ['Good morning', 'Morning', 'Fresh start', 'New day', 'Morning, take it slow', 'One thing at a time today'],
     afternoon: ['Good afternoon', 'Afternoon', 'Afternoon stretch', 'Halfway through the day', 'Steady afternoon'],
-    evening: ['Good evening', 'Evening', 'Evening session', 'Winding down', 'Rain’s still going'],
+    evening: ['Good evening', 'Evening', 'Evening session', 'Winding down', 'Rainâ€™s still going'],
     night: ['Late evening', 'Getting late', 'Last stretch of the day', 'Night', 'One more, then rest'],
   };
   function greeting(now) {
@@ -760,8 +760,8 @@ Turn the message into changes to the list.
       $('focus-empty').hidden = dueZone.length + workZone.length + heads.length > 0;
       const mustMin = dueZone.reduce((a, x) => a + estMinutes(x), 0);
       const workMin = workZone.reduce((a, x) => a + estMinutes(x), 0);
-      $('focus-sub').textContent = [mustMin ? `${fmtMin(mustMin)} due` : '', workMin ? `${fmtMin(workMin)} in progress` : ''].filter(Boolean).join(' · ');
-      // Coming soon: high-priority deadlines 2–3 days out, as a preview for spare time.
+      $('focus-sub').textContent = [mustMin ? `${fmtMin(mustMin)} due` : '', workMin ? `${fmtMin(workMin)} in progress` : ''].filter(Boolean).join(' Â· ');
+      // Coming soon: high-priority deadlines 2â€“3 days out, as a preview for spare time.
       const upNext = open.filter((x) => !zoneIds.has(x.id) && !isNotice(x) && x.due && x.due > tomorrow
           && x.due <= addDays(t, 3) && (x.priority === 'high' || x.due === addDays(t, 2)))
         .sort(byDue).slice(0, 5);
@@ -845,7 +845,7 @@ Turn the message into changes to the list.
 
   // Task kinds: a normal task (checkbox), a reminder (no checkbox, hides itself after its date),
   // or a progress task like a batch of lectures (a 2/9 counter instead of a checkbox).
-  const RANGE = /\b(?:L|lectures?\s+|ch\.?\s*)?(\d{1,2})\s*[–-]\s*L?(\d{1,2})\b/gi;
+  const RANGE = /\b(?:L|lectures?\s+|ch\.?\s*)?(\d{1,2})\s*[â€“-]\s*L?(\d{1,2})\b/gi;
   function autoTotal(x) {
     const s = x.title;
     if (!/lecture|recording|video|chapter|\bL\d/i.test(s)) return 0;
@@ -928,11 +928,11 @@ Turn the message into changes to the list.
   // Work shifts are Personal tasks with "shift" in the title; the week strip shows them as badges.
   const isShift = (x) => x.kind === 'shift' || (!x.kind && /\bshifts?\b/i.test(x.title) && String(x.category || '').toLowerCase() === 'personal');
   function shiftLabel(x) {
-    const m = x.title.match(/\d{1,2}(:\d\d)?\s*(am|pm)?\s*[–-]\s*\d{1,2}(:\d\d)?\s*(am|pm)?/i);
+    const m = x.title.match(/\d{1,2}(:\d\d)?\s*(am|pm)?\s*[â€“-]\s*\d{1,2}(:\d\d)?\s*(am|pm)?/i);
     return 'Shift' + (m ? ' ' + m[0].replace(/\s+/g, ' ') : '');
   }
-  // Fits a week cell without truncating: "8:30 am–5 pm" → "8:30–5".
-  const shiftShort = (x) => shiftLabel(x).replace(/^Shift ?/, '').replace(/\s*(am|pm)\s*/gi, '').replace(/-/g, '–') || 'work';
+  // Fits a week cell without truncating: "8:30 amâ€“5 pm" â†’ "8:30â€“5".
+  const shiftShort = (x) => shiftLabel(x).replace(/^Shift ?/, '').replace(/\s*(am|pm)\s*/gi, '').replace(/-/g, 'â€“') || 'work';
   function renderWeek(open, t, colors) {
     const box = $('week-strip'); box.textContent = '';
     // One dot per task (course colour; ringed = high priority), amber strip = work shift. Hover a day for titles.
@@ -945,8 +945,8 @@ Turn the message into changes to the list.
       const date = parse(d);
       const col = el('div', 'day' + (i === 0 ? ' today' : '') + (work.length ? '' : ' free') + (work.length >= 3 ? ' busy' : ''));
       const dow = i === 0 ? 'Today' : date.toLocaleDateString(undefined, { weekday: 'short' });
-      col.title = `${dow} ${date.getDate()}` + (work.length ? '\n' + work.map((x) => `• ${x.title}${x.category ? ` (${x.category})` : ''}`).join('\n') : '\nNothing due')
-        + (shifts.length ? '\n' + shifts.map((s) => `⏱ ${s.title}`).join('\n') : '');
+      col.title = `${dow} ${date.getDate()}` + (work.length ? '\n' + work.map((x) => `â€¢ ${x.title}${x.category ? ` (${x.category})` : ''}`).join('\n') : '\nNothing due')
+        + (shifts.length ? '\n' + shifts.map((s) => `â± ${s.title}`).join('\n') : '');
       const head = el('div', 'day-head'); head.append(el('span', 'dow', dow), el('span', 'dnum', String(date.getDate())));
       col.append(head);
       // Phones: one dot per item. Wider screens: what's actually due, by name (labs first get a flask).
@@ -1031,7 +1031,7 @@ Turn the message into changes to the list.
       return { c, weekMin, laterMin, hi: week.filter((x) => x.priority === 'high').length, next, late, n: open.length };
     }).filter((r) => r.weekMin > 0).sort((a, b) => b.weekMin - a.weekMin || b.laterMin - a.laterMin); // only courses with work this week
     const total = rows.reduce((a, r) => a + r.weekMin, 0);
-    $('course-sub').textContent = rows.length ? `hours this week · faded = later` : '';
+    $('course-sub').textContent = rows.length ? `hours this week Â· faded = later` : '';
     if (!rows.length) { box.append(el('p', 'empty', 'No open tasks.')); return; }
     const mx = Math.max(...rows.map((r) => r.weekMin + r.laterMin), 1);
     for (const r of rows) {
@@ -1041,7 +1041,7 @@ Turn the message into changes to the list.
       const name = el('div', 'name'); const sw = el('i', 'swatch'); sw.style.background = colors[r.c];
       name.append(sw, el('span', null, r.c));
       if (r.late) name.append(el('i', 'late-dot'));
-      const count = el('div', 'count' + (r.weekMin ? ' strong' : ''), r.weekMin ? `${fmtMin(r.weekMin)}` : '–');
+      const count = el('div', 'count' + (r.weekMin ? ' strong' : ''), r.weekMin ? `${fmtMin(r.weekMin)}` : 'â€“');
       const track = el('div', 'track');
       if (r.weekMin) { const f = el('div', 'fill hi'); f.style.width = (r.weekMin / mx) * 100 + '%'; f.style.background = colors[r.c]; track.append(f); }
       if (r.laterMin) { const f = el('div', 'fill rest'); f.style.width = (r.laterMin / mx) * 100 + '%'; f.style.background = colors[r.c]; track.append(f); }
@@ -1050,7 +1050,7 @@ Turn the message into changes to the list.
       if (r.hi) bits.push(`${r.hi} high`);
       if (r.next) bits.push(`next: ${r.next.due === t ? 'today' : parse(r.next.due).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}`);
       if (r.laterMin) bits.push(`${fmtMin(r.laterMin)} later`);
-      b.title = `${r.c}: ${fmtMin(r.weekMin)} this week${bits.length ? ' · ' + bits.join(' · ') : ''}\n(Estimates; set exact times by editing a task. Click to filter.)`;
+      b.title = `${r.c}: ${fmtMin(r.weekMin)} this week${bits.length ? ' Â· ' + bits.join(' Â· ') : ''}\n(Estimates; set exact times by editing a task. Click to filter.)`;
       b.append(name, count, track);
       b.onclick = () => { filterCat = filterCat === r.c ? 'all' : r.c; render(); };
       box.append(b);
@@ -1060,7 +1060,7 @@ Turn the message into changes to the list.
   // Quick wins: short tasks whose deadline is still more than a week away.
   // Once a deadline is within 7 days the task shows in Coming up instead, then in Today's focus.
   // The day a task can first be started: its own "start", or for post-lab work the date of the matching lab
-  // session that hasn't happened yet (e.g. "Lab 05 Post-lab Quiz" waits for "Lab 5: …" on Dec 2).
+  // session that hasn't happened yet (e.g. "Lab 05 Post-lab Quiz" waits for "Lab 5: â€¦" on Dec 2).
   function startDate(x) {
     if (x.start) return x.start;
     if (!/post-?lab|after (the )?lab|can'?t start before/i.test(`${x.title} ${x.note}`)) return null;
@@ -1092,9 +1092,9 @@ Turn the message into changes to the list.
         body.append(el('div', 'qw-title', x.title));
         const meta = el('div', 'qw-meta');
         const s = el('i', 'swatch'); s.style.background = colors[x.category] || 'var(--muted)';
-        meta.append(s, `${parse(x.due).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${fmtMin(estMinutes(x))}`);
+        meta.append(s, `${parse(x.due).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} Â· ${fmtMin(estMinutes(x))}`);
         body.append(meta);
-        const pin = el('button', 'pin', '☆'); pin.type = 'button';
+        const pin = el('button', 'pin', 'â˜†'); pin.type = 'button';
         pin.title = 'Work on this today'; pin.setAttribute('aria-label', 'Work on this today: ' + x.title);
         pin.onclick = () => { track('quickwin.pin'); commit([{ type: 'patch', id: x.id, fields: { focus: true } }]); };
         li.append(cb, body, pin);
@@ -1148,7 +1148,7 @@ Turn the message into changes to the list.
     const box = $('done-list'); box.textContent = '';
     const done = data.tasks.filter((x) => x.done && inFilter(x)).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
     const blooms = LS.get('hub.blooms', []).length;
-    $('done-sub').textContent = `${done.length} task${done.length === 1 ? '' : 's'}` + (blooms ? ` · your plant bloomed on ${blooms} day${blooms === 1 ? '' : 's'}` : '');
+    $('done-sub').textContent = `${done.length} task${done.length === 1 ? '' : 's'}` + (blooms ? ` Â· your plant bloomed on ${blooms} day${blooms === 1 ? '' : 's'}` : '');
     if (!done.length) { box.append(el('p', 'empty', 'Finished tasks show up here, grouped by the day you finished them.')); return; }
     let last = null; let ul = null;
     done.slice(0, 300).forEach((x) => {
@@ -1165,7 +1165,7 @@ Turn the message into changes to the list.
       + (kind === 'shift' ? ' shift' + (x.off ? ' off' : '') : '')
       + (x.priority === 'high' ? ' hi' : x.priority === 'low' ? ' lo' : '') + (x.focus ? ' pinned' : ''));
     let cb;
-    let progAct = null; // − / + buttons sit at the row's right edge, so every title lines up
+    let progAct = null; // âˆ’ / + buttons sit at the row's right edge, so every title lines up
     if (kind === 'shift') {
       cb = el('span', 'bell');
       cb.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
@@ -1185,14 +1185,14 @@ Turn the message into changes to the list.
       cb = el('span', 'issue-ic', '!');
       cb.title = 'Missed or missing: resolve it instead of ticking it off';
     } else if (kind === 'progress' && !x.done) {
-      // − 3/9 +  ; at the total the + becomes ✓, so finishing is always a deliberate tap.
-      const minus = el('button', 'pc-btn', '−'); minus.type = 'button';
+      // âˆ’ 3/9 +  ; at the total the + becomes âœ“, so finishing is always a deliberate tap.
+      const minus = el('button', 'pc-btn', 'âˆ’'); minus.type = 'button';
       minus.disabled = x.prog <= 0;
       minus.setAttribute('aria-label', 'One less done: ' + x.title);
       minus.onclick = () => { track('progress.minus'); addGrowth(-60); commit([{ type: 'patch', id: x.id, fields: { prog: Math.max(0, x.prog - 1) } }]); };
       const count = el('span', 'pc-count', `${Math.min(x.prog, total)}/${total}`);
       const full = x.prog >= total;
-      const plus = el('button', 'pc-btn' + (full ? ' finish' : ''), full ? '✓' : '+'); plus.type = 'button';
+      const plus = el('button', 'pc-btn' + (full ? ' finish' : ''), full ? 'âœ“' : '+'); plus.type = 'button';
       plus.setAttribute('aria-label', (full ? 'Finish: ' : 'One more done: ') + x.title);
       plus.title = full ? 'All parts done: tap to finish' : 'One more done';
       plus.onclick = () => {
@@ -1200,7 +1200,7 @@ Turn the message into changes to the list.
         if (!full) addGrowth(60); // each lecture watched grows the plant
         if (full) {
           commit([{ type: 'patch', id: x.id, fields: { done: true, doneAt: Date.now() } }]);
-          toast(`Finished “${x.title}”`, 6000, [{ type: 'patch', id: x.id, fields: { done: false, doneAt: null } }]);
+          toast(`Finished â€œ${x.title}â€`, 6000, [{ type: 'patch', id: x.id, fields: { done: false, doneAt: null } }]);
         } else commit([{ type: 'patch', id: x.id, fields: { prog: x.prog + 1 } }]);
       };
       cb = count;
@@ -1232,7 +1232,7 @@ Turn the message into changes to the list.
         let label = short ? dueLabel(x.due) : dueLabel(x.due);
         let cls = 'due';
         if (kind === 'shift') {
-          label = x.off ? `day off · ${label}` : label;
+          label = x.off ? `day off Â· ${label}` : label;
         } else if (kind === 'reminder') {
           label = x.due === t ? 'today' : label;
         } else if (kind === 'class') {
@@ -1247,7 +1247,7 @@ Turn the message into changes to the list.
           label = x.done ? label : x.due <= t ? 'aim for today'
             : `aim for ${x.due === addDays(t, 1) ? 'tomorrow' : dueLabel(x.due)}`;
         } else if (!x.done) {
-          if (x.due < t) { cls += ' late'; label = `overdue · ${label}`; }
+          if (x.due < t) { cls += ' late'; label = `overdue Â· ${label}`; }
           else if (x.due === t) { cls += ' today'; label = 'due today'; }
           else if (x.due === addDays(t, 1)) { cls += ' soon'; label = 'due tomorrow'; }
         }
@@ -1290,7 +1290,7 @@ Turn the message into changes to the list.
     }
     if (kind === 'shift') {
       const off = el('button', 'resolve-btn' + (x.off ? ' undo' : ''), x.off ? 'Working' : 'Day off'); off.type = 'button';
-      off.title = x.off ? 'I am working this shift after all' : 'Not working this day (requested off, cancelled…)';
+      off.title = x.off ? 'I am working this shift after all' : 'Not working this day (requested off, cancelledâ€¦)';
       off.setAttribute('aria-label', off.title + ': ' + x.title);
       off.onclick = () => {
         track(x.off ? 'shift.on' : 'shift.off');
@@ -1308,7 +1308,7 @@ Turn the message into changes to the list.
       miss.onclick = () => {
         track('class.missed');
         commit([{ type: 'patch', id: x.id, fields: { kind: 'issue' } }]);
-        toast(`Kept “${x.title}” to sort out. Resolve it when it’s handled.`, 6000, [{ type: 'patch', id: x.id, fields: { kind: '' } }]);
+        toast(`Kept â€œ${x.title}â€ to sort out. Resolve it when itâ€™s handled.`, 6000, [{ type: 'patch', id: x.id, fields: { kind: '' } }]);
       };
       li.append(miss);
       return li;
@@ -1320,14 +1320,14 @@ Turn the message into changes to the list.
       li.append(rb);
     }
     if (kind === 'reminder' && !x.done) {
-      const dis = el('button', 'pin', '✕'); dis.type = 'button';
+      const dis = el('button', 'pin', 'âœ•'); dis.type = 'button';
       dis.title = 'Dismiss reminder'; dis.setAttribute('aria-label', 'Dismiss reminder: ' + x.title);
       dis.onclick = () => commit([{ type: 'patch', id: x.id, fields: { done: true, doneAt: Date.now() } }]);
       li.append(dis);
     } else if (!x.done) {
-      const pin = el('button', 'pin' + (x.focus ? ' on' : ''), x.focus ? '★' : '☆');
+      const pin = el('button', 'pin' + (x.focus ? ' on' : ''), x.focus ? 'â˜…' : 'â˜†');
       pin.type = 'button';
-      pin.title = x.focus ? 'Remove from Today’s focus' : 'Work on this today';
+      pin.title = x.focus ? 'Remove from Todayâ€™s focus' : 'Work on this today';
       pin.setAttribute('aria-label', pin.title + ': ' + x.title);
       pin.setAttribute('aria-pressed', String(x.focus));
       pin.onclick = () => { track(x.focus ? 'pin.remove' : 'pin.add'); commit([{ type: 'patch', id: x.id, fields: { focus: !x.focus } }]); };
@@ -1365,7 +1365,7 @@ Turn the message into changes to the list.
     f.onsubmit = (e) => {
       e.preventDefault();
       const extra = ta.value.trim();
-      const join = (a) => [a, extra].filter(Boolean).join(' — ').slice(0, 1000);
+      const join = (a) => [a, extra].filter(Boolean).join(' â€” ').slice(0, 1000);
       let fields;
       if (pick === 'ext') {
         if (!isDate(dateIn.value)) { dateIn.focus(); return; }
@@ -1408,7 +1408,7 @@ Turn the message into changes to the list.
     skip.onclick = () => {
       closeDateMenu(); track('skip');
       commit([{ type: 'patch', id: x.id, fields: { done: true, skipped: true, doneAt: Date.now(), focus: false } }]);
-      toast(`Skipped “${x.title}”`, 5000, [{ type: 'patch', id: x.id, fields: { done: false, skipped: false, doneAt: null } }]);
+      toast(`Skipped â€œ${x.title}â€`, 5000, [{ type: 'patch', id: x.id, fields: { done: false, skipped: false, doneAt: null } }]);
     };
     menu.append(skip);
     const aim = isAim(x);
@@ -1537,7 +1537,7 @@ Turn the message into changes to the list.
   }
   // Tick-off confirmation, with a one-tap switch to "not doing it" (cleared, but not counted as done).
   function doneToast(x) {
-    toast(`Done: “${x.title}”`, 6000, [{ type: 'patch', id: x.id, fields: { done: false, doneAt: null, skipped: false } }],
+    toast(`Done: â€œ${x.title}â€`, 6000, [{ type: 'patch', id: x.id, fields: { done: false, doneAt: null, skipped: false } }],
       [{ label: 'Not doing it', ops: [{ type: 'patch', id: x.id, fields: { skipped: true } }], track: 'skip' }]);
   }
   function showBanner(msg) { const b = $('banner'); b.textContent = msg; b.hidden = false; }
@@ -1556,7 +1556,7 @@ Turn the message into changes to the list.
       $('drive-status').textContent = tokenValid() ? 'Connected to Google Drive.' : 'Not connected right now.';
     } else {
       $('drive-connect').hidden = true; $('drive-disconnect').hidden = true;
-      $('drive-status').textContent = 'Google Drive isn’t set up yet (see SETUP.md). For now your tasks are saved on this device only.';
+      $('drive-status').textContent = 'Google Drive isnâ€™t set up yet (see SETUP.md). For now your tasks are saved on this device only.';
     }
     const dlg = $('settings');
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
@@ -1570,7 +1570,7 @@ Turn the message into changes to the list.
   }
 
   // ---------- natural quick add ----------
-  // "lab report fri high BIOA01" · "study ch 7 aim sun 2h" · "stemble hw every mon" · "dentist dec 3 #Personal"
+  // "lab report fri high BIOA01" Â· "study ch 7 aim sun 2h" Â· "stemble hw every mon" Â· "dentist dec 3 #Personal"
   const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   function weekdayOnOrAfter(t, name) {
@@ -1589,7 +1589,7 @@ Turn the message into changes to the list.
   };
   const PERSONAL_RE = /\b(shift|work(?:ing)?|dentist|doctor|doc|dr|appointment|appt|return|buy|pick ?up|groceries|grocery|laundry|gym|call|text|pay|rent|bank|haircut|clean|x-?ray|pharmacy|prescription|birthday|gift|package|parcel|amazon|car|oil change|mom|dad|psychiatrist|therapist|therapy|physio|optometrist|eye exam|vaccine|flu shot|blood ?work|passport|license|licence)\b/i;
   const ADMIN_RE = /\b(acorn|e-?service|osap|tuition|fees?|registrar|enrol(?:l|ment)?|drop(?:ping)? (?:a |the |my )?(?:course|class)(?:es|s)?|withdraw|petition|transcript|exam conflict|deferr?al|accessibility|accommodation|financial aid|scholarship|bursary|residence|parking|t-?card|student card|course selection)\b/i;
-  // Abbreviations → how the rest of the list writes them.
+  // Abbreviations â†’ how the rest of the list writes them.
   const WORD_FIX = [
     [/\bhw\s*#?(\d+)\b/gi, 'Homework $1'], [/\bhw\b/gi, 'homework'], [/\b(?:assn|asgn|assgn|assignmt)\s*#?(\d+)\b/gi, 'Assignment $1'], [/\b(?:assn|asgn|assgn|assignmt)\b/gi, 'assignment'],
     [/\bpre[- ]?lab\b/gi, 'pre-lab'], [/\bpost[- ]?lab\b/gi, 'post-lab'], [/\btut\s*#?(\d+)\b/gi, 'Tutorial $1'], [/\btut\b/gi, 'tutorial'],
@@ -1606,7 +1606,7 @@ Turn the message into changes to the list.
   function parseQuick(raw) {
     const t = todayStr();
     const out = { title: '', due: null, category: '', priority: 'med', dateKind: '', est: 0, repeat: '', kind: '' };
-    let s = ` ${String(raw || '').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim()} `;
+    let s = ` ${String(raw || '').replace(/[â€“â€”]/g, '-').replace(/\s+/g, ' ').trim()} `;
     const take = (re, fn) => { s = s.replace(re, (...m) => { fn(...m); return ' '; }); };
     const has = (re) => re.test(s);
     let optional = false; let info = false; let shiftTimes = '';
@@ -1620,11 +1620,11 @@ Turn the message into changes to the list.
         const hr = (x) => Number(String(x).split(':')[0]);
         let p1 = ap1 && ap1.toLowerCase(); let p2 = ap2 && ap2.toLowerCase();
         if (!p1 && !p2) {
-          if (hr(b) < hr(a) || hr(b) === 12) { p1 = 'am'; p2 = 'pm'; } // 8:30-5 → 8:30 am–5 pm
-          else if (hr(a) <= 7) { p2 = 'pm'; } // 5-10 → 5–10 pm
-          else { p2 = 'am'; } // 9-11 → 9–11 am
+          if (hr(b) < hr(a) || hr(b) === 12) { p1 = 'am'; p2 = 'pm'; } // 8:30-5 â†’ 8:30 amâ€“5 pm
+          else if (hr(a) <= 7) { p2 = 'pm'; } // 5-10 â†’ 5â€“10 pm
+          else { p2 = 'am'; } // 9-11 â†’ 9â€“11 am
         } else if (!p2) p2 = hr(b) < hr(a) ? (p1 === 'am' ? 'pm' : 'am') : p1;
-        shiftTimes = (p1 && p1 !== p2 ? `${a} ${p1}` : a) + '–' + `${b} ${p2}`;
+        shiftTimes = (p1 && p1 !== p2 ? `${a} ${p1}` : a) + 'â€“' + `${b} ${p2}`;
       });
       take(/\b(?:(?:evening|morning|night|closing|opening)\s+)?(?:work(?:ing)?\s+)?shifts?\b|\bwork(?:ing)?\b|\bclosing\b|\bopening\b/gi, () => {});
     }
@@ -1655,7 +1655,7 @@ Turn the message into changes to the list.
     take(/\bin (?:a|1|one) week\b/i, () => setDue(addDays(t, 7)));
     take(/\bin (\d{1,2}|two|three|four) weeks?\b/i, (_, n) => setDue(addDays(t, 7 * ({ two: 2, three: 3, four: 4 }[n] || Number(n)))));
     take(/\bin (\d{1,2}|a|one|two|three|four|five|six|seven) days?\b/i, (_, n) => setDue(addDays(t, { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 }[n] || Number(n))));
-    // "next wed" = the Wednesday of next week (Mon–Sun)
+    // "next wed" = the Wednesday of next week (Monâ€“Sun)
     take(/\bnext\s+(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/i, (_, d) => setDue(weekdayOnOrAfter(weekdayOnOrAfter(addDays(t, 1), 'mon'), d)));
     take(/\b(?:this\s+)?(mon|tues?|wed|weds|thu|thur|thurs|fri|sat|sun)(?:day|nesday|sday|urday)?s?\b(?!-)/i, (_, d) => setDue(weekdayOnOrAfter(t, d)));
     take(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/i, (_, mo, d) => md(MON.indexOf(mo.slice(0, 3).toLowerCase()) + 1, Number(d)));
@@ -1698,7 +1698,7 @@ Turn the message into changes to the list.
     const cats = categories();
     const known = cats.find((c) => c.toLowerCase() === out.category.toLowerCase());
     if (known) out.category = known;
-    // Learn from the list: a word only ever used under one course ("stemble" → CHMA10, "achieve" → BIOA01).
+    // Learn from the list: a word only ever used under one course ("stemble" â†’ CHMA10, "achieve" â†’ BIOA01).
     if (!out.category) {
       const words = (s.toLowerCase().match(/[a-z][a-z-]{2,}/g) || []).filter((w) => !STOP_WORDS.has(w) && !['the', 'and', 'for', 'due', 'get', 'got', 'put', 'see', 'set', 'new', 'old', 'add'].includes(w));
       for (const w of words) {
@@ -1715,18 +1715,18 @@ Turn the message into changes to the list.
     title = title.replace(/\b(?:to|on|onto) (?:my )?(?:list|to-?do(?: list)?|todos?)\b\s*:?/i, ' ').replace(FILLER, '');
     for (const [re, rep] of WORD_FIX) title = title.replace(re, rep);
     title = title.replace(/\s+/g, ' ').replace(EDGE, '').replace(/\s+/g, ' ').trim();
-    // "do the bio assignment" → "Assignment"; keep the verb when it's the whole point ("do laundry" stays).
+    // "do the bio assignment" â†’ "Assignment"; keep the verb when it's the whole point ("do laundry" stays).
     title = title.replace(/^(?:do|finish|complete|work on|get done|start on|start)\s+(?:the|my)\s+/i, '').replace(/^(?:the|my)\s+(?=\S+\s)/i, '');
-    // Spell words the way your list already does ("fsg" → "FSG", "genwell" → "GenWell").
+    // Spell words the way your list already does ("fsg" â†’ "FSG", "genwell" â†’ "GenWell").
     const casing = listCasing();
     title = title.replace(/[A-Za-z][A-Za-z-]+/g, (w) => (w === w.toLowerCase() && casing.has(w) ? casing.get(w) : w));
 
-    // Lecture catch-ups: "watch bio lectures 4-6" → "Catch-up: BIOA01 lectures 4–6" (a counter you tick through)
+    // Lecture catch-ups: "watch bio lectures 4-6" â†’ "Catch-up: BIOA01 lectures 4â€“6" (a counter you tick through)
     const lecRange = title.match(/\b(?:lectures?|L)\s*(\d{1,2})\s*(?:-|to|through|thru)\s*L?(\d{1,2})\b/i);
     const lecCount = title.match(/\b(\d{1,2})\s+(?:lectures|recordings|videos)\b/i);
     if ((lecRange || lecCount) && /\b(?:watch|catch(?:ing)?[- ]?up|behind|lectures?|recordings|videos)\b/i.test(title) && !/\bquiz|test|exam\b/i.test(title)) {
       const who = out.category && !/^(personal|admin)$/i.test(out.category) ? out.category + ' ' : '';
-      title = lecRange ? `Catch-up: ${who}lectures ${lecRange[1]}–${lecRange[2]}` : `Catch-up: ${who}lectures (${lecCount[1]} recordings)`;
+      title = lecRange ? `Catch-up: ${who}lectures ${lecRange[1]}â€“${lecRange[2]}` : `Catch-up: ${who}lectures (${lecCount[1]} recordings)`;
       if (!out.dateKind) out.dateKind = 'aim';
     }
     // Exams read like the rest: "CHMA10 final exam", "BIOA01 midterm"
@@ -1741,7 +1741,7 @@ Turn the message into changes to the list.
     return out;
   }
   const STOP_WORDS = new Set(['this', 'that', 'with', 'from', 'into', 'about', 'before', 'after', 'next', 'week', 'weeks', 'today', 'tomorrow', 'need', 'have', 'gotta', 'should', 'finish', 'start', 'work', 'study', 'review', 'quiz', 'quizzes', 'test', 'exam', 'final', 'homework', 'assignment', 'lecture', 'lectures', 'notes', 'reading', 'lab', 'labs', 'tutorial', 'submission', 'submit', 'phase', 'module', 'chapter', 'week', 'reflection', 'report', 'optional', 'info', 'only', 'catch-up', 'catch', 'make-up', 'email', 'upload', 'form', 'forms', 'data', 'sheet', 'questions', 'prep', 'practice', 'problem', 'problems', 'online', 'post-lab', 'pre-lab']);
-  // Words written with capitals somewhere in the list (FSG, GenWell, ACORN, Quercus…).
+  // Words written with capitals somewhere in the list (FSG, GenWell, ACORN, Quercusâ€¦).
   let casingCache = { n: -1, map: new Map() };
   function listCasing() {
     if (casingCache.n === data.tasks.length) return casingCache.map;
@@ -1800,7 +1800,7 @@ Turn the message into changes to the list.
     track('quickadd', ops.length);
     commit(ops);
     const first = ops[0].task;
-    toast(ops.length > 1 ? `Added ${ops.length} tasks` : `Added “${first.title}”${first.due ? ' · ' + dueLabel(first.due) : ''}`, 5000,
+    toast(ops.length > 1 ? `Added ${ops.length} tasks` : `Added â€œ${first.title}â€${first.due ? ' Â· ' + dueLabel(first.due) : ''}`, 5000,
       ops.map((o) => ({ type: 'delete', id: o.task.id })));
     return true;
   }
@@ -1828,7 +1828,7 @@ Turn the message into changes to the list.
   // The two top columns change height with what's due. Put Workload under whichever is shorter,
   // so there's never a big empty gap beside one of them. (One column on narrow screens: keep it last.)
   // Tests & exams joins in too; on one-column screens it goes back to its full-width spot.
-  // ---------- your own layout: drag panels between the two columns (Settings → Arrange panels) ----------
+  // ---------- your own layout: drag panels between the two columns (Settings â†’ Arrange panels) ----------
   const PANELS = ['focus-card', 'workload-card', 'labs-card', 'exams-card'];
   function applyLayout(lay) {
     const L = $('hero-left'), R = $('hero-right');
@@ -1959,7 +1959,7 @@ Turn the message into changes to the list.
         const m = el('div', 'tl-mark');
         m.style.left = (d / span) * 100 + '%';
         m.style.setProperty('--c', c);
-        m.title = `${x.title} · ${dueLabel(x.due)}`;
+        m.title = `${x.title} Â· ${dueLabel(x.due)}`;
         m.append(el('i', 'tl-dot'));
         tl.append(m);
         const li = el('li', 'exam-row');
@@ -1985,7 +1985,7 @@ Turn the message into changes to the list.
     LS.set('hub.growth', { date: t, extra: Math.max(0, (g.date === t ? g.extra : 0) + min) });
   }
   function shiftMinutes(x) {
-    const m = x.title.match(/(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*[–-]\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?/i);
+    const m = x.title.match(/(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*[â€“-]\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?/i);
     if (!m) return 300;
     let a = Number(m[1]) + (Number(m[2]) || 0) / 60; let b = Number(m[4]) + (Number(m[5]) || 0) / 60;
     if (/pm/i.test(m[3] || m[6] || '') && a < 12 && (m[3] ? /pm/i.test(m[3]) : true) && a < b) a += 12;
@@ -2031,7 +2031,7 @@ Turn the message into changes to the list.
     mini.innerHTML = plantSVG(g.pct, 36);
     mini.title = `${stageName(g.pct)}: ${g.count} done today`;
     $('plant-big').innerHTML = plantSVG(g.pct, 96);
-    $('one-progress').textContent = g.count ? `${stageName(g.pct)} · ${g.count} done today` : stageName(g.pct);
+    $('one-progress').textContent = g.count ? `${stageName(g.pct)} Â· ${g.count} done today` : stageName(g.pct);
   }
 
   // ---------- One thing mode ----------
@@ -2061,7 +2061,7 @@ Turn the message into changes to the list.
     if (hardLate(x)) return 'Overdue';
     if (x.due && x.due <= t) return isAim(x) ? 'Planned for today' : 'Due today';
     if (x.due === addDays(t, 1)) return 'Due tomorrow';
-    if (x.focus) return 'On today’s list';
+    if (x.focus) return 'On todayâ€™s list';
     if (estMinutes(x) <= 30) return 'A quick one';
     return x.due ? `Due ${dueLabel(x.due)}` : 'Next up';
   }
@@ -2078,7 +2078,7 @@ Turn the message into changes to the list.
     if (LS.get('hub.oneRest', '') === t && oneState !== 'after') oneState = 'rest';
     const btn = (label, cls, fn) => { const b = el('button', 'btn ' + cls, label); b.type = 'button'; b.onclick = fn; return b; };
     if (oneState === 'rest') {
-      body.append(el('h2', 'one-title', 'That’s it for today.'), el('p', 'one-meta', 'Nice work. Your plant will be here tomorrow.'));
+      body.append(el('h2', 'one-title', 'Thatâ€™s it for today.'), el('p', 'one-meta', 'Nice work. Your plant will be here tomorrow.'));
       const row2 = el('div', 'one-actions');
       row2.append(btn('One more anyway', 'sm', () => { LS.set('hub.oneRest', ''); oneState = 'pick'; renderOne(); }));
       body.append(row2); return;
@@ -2092,7 +2092,7 @@ Turn the message into changes to the list.
     }
     const x = pickOne();
     if (!x) {
-      body.append(el('h2', 'one-title', notNow.size ? 'That’s everything for now.' : 'Nothing left to do.'), el('p', 'one-meta', 'Enjoy the rest of your day.'));
+      body.append(el('h2', 'one-title', notNow.size ? 'Thatâ€™s everything for now.' : 'Nothing left to do.'), el('p', 'one-meta', 'Enjoy the rest of your day.'));
       if (notNow.size) { const r = el('div', 'one-actions'); r.append(btn('Start over', 'sm', () => { notNow.clear(); renderOne(); })); body.append(r); }
       return;
     }
@@ -2100,8 +2100,8 @@ Turn the message into changes to the list.
     const kind = kindOf(x);
     body.append(el('p', 'one-reason', reasonFor(x, t)), el('h2', 'one-title', x.title));
     const meta = el('p', 'one-meta');
-    if (x.category) { const s = el('i', 'swatch'); s.style.background = colors[x.category] || 'var(--muted)'; meta.append(s, ' ' + x.category + ' · '); }
-    meta.append(kind === 'progress' ? `${x.prog}/${totalOf(x)} done · about ${fmtMin(Math.round(estMinutes(x) / Math.max(1, totalOf(x) - x.prog)))} each` : `about ${fmtMin(estMinutes(x))}`);
+    if (x.category) { const s = el('i', 'swatch'); s.style.background = colors[x.category] || 'var(--muted)'; meta.append(s, ' ' + x.category + ' Â· '); }
+    meta.append(kind === 'progress' ? `${x.prog}/${totalOf(x)} done Â· about ${fmtMin(Math.round(estMinutes(x) / Math.max(1, totalOf(x) - x.prog)))} each` : `about ${fmtMin(estMinutes(x))}`);
     body.append(meta);
     const acts = el('div', 'one-actions');
     const finish = () => {
@@ -2115,7 +2115,7 @@ Turn the message into changes to the list.
     };
     acts.append(btn(kind === 'progress' ? 'Did one' : kind === 'issue' ? 'Sort it out' : 'Done', 'grad', finish),
       btn('Not now', '', () => { notNow.add(x.id); track('one.notnow'); renderOne(); }),
-      btn('Skip it', 'ghost', () => { track('one.skip'); commit([{ type: 'patch', id: x.id, fields: { done: true, skipped: true, doneAt: Date.now(), focus: false } }]); toast(`Skipped “${x.title}”`, 5000, [{ type: 'patch', id: x.id, fields: { done: false, skipped: false, doneAt: null } }]); }));
+      btn('Skip it', 'ghost', () => { track('one.skip'); commit([{ type: 'patch', id: x.id, fields: { done: true, skipped: true, doneAt: Date.now(), focus: false } }]); toast(`Skipped â€œ${x.title}â€`, 5000, [{ type: 'patch', id: x.id, fields: { done: false, skipped: false, doneAt: null } }]); }));
     body.append(acts);
   }
 
@@ -2155,7 +2155,7 @@ Turn the message into changes to the list.
     if (!data.feedback.length) { ul.append(el('li', 'empty', 'Nothing logged yet.')); return; }
     [...data.feedback].reverse().slice(0, 30).forEach((f) => {
       const li = el('li', 'fb-item');
-      li.append(el('span', 'fb-tag ' + f.type, FB_LABEL[f.type]), el('span', 'fb-text', f.text), el('span', 'fb-meta', `${shortDate(f.at)} · ${SRC_LABEL[f.source]}`));
+      li.append(el('span', 'fb-tag ' + f.type, FB_LABEL[f.type]), el('span', 'fb-text', f.text), el('span', 'fb-meta', `${shortDate(f.at)} Â· ${SRC_LABEL[f.source]}`));
       ul.append(li);
     });
   }
@@ -2172,7 +2172,7 @@ Turn the message into changes to the list.
     const lines = [];
     const phone = window.matchMedia('(max-width: 860px)').matches;
     lines.push('# Pane feedback report');
-    lines.push(`Made ${new Date().toLocaleString()} · app ${APP_VERSION} · ${phone ? 'phone' : 'desktop'} ${innerWidth}×${innerHeight} · ${navigator.userAgent.match(/(Chrome|Safari|Firefox|Edg)\/[\d.]+/)?.[0] || 'browser'}`);
+    lines.push(`Made ${new Date().toLocaleString()} Â· app ${APP_VERSION} Â· ${phone ? 'phone' : 'desktop'} ${innerWidth}Ã—${innerHeight} Â· ${navigator.userAgent.match(/(Chrome|Safari|Firefox|Edg)\/[\d.]+/)?.[0] || 'browser'}`);
     lines.push('');
     lines.push(`## Feedback (${data.feedback.length})`);
     if (!data.feedback.length) lines.push('- none logged');
@@ -2185,23 +2185,23 @@ Turn the message into changes to the list.
     lines.push('');
     lines.push(`## Problems the app noticed on this device`);
     if (!s.problems.length) lines.push('- none');
-    s.problems.slice(-15).forEach((p) => lines.push(`- ${p.msg}${p.times > 1 ? ` (×${p.times})` : ''}, last ${new Date(p.at).toLocaleString()}`));
+    s.problems.slice(-15).forEach((p) => lines.push(`- ${p.msg}${p.times > 1 ? ` (Ã—${p.times})` : ''}, last ${new Date(p.at).toLocaleString()}`));
     lines.push('');
     lines.push(`## How the app gets used on this device (since ${shortDate(s.since)})`);
     const n = (k) => c[k] || 0;
     lines.push(`- Views: dashboard ${n('view.dashboard')}, tasks ${n('view.tasks')}, done ${n('view.done')}`);
     lines.push(`- Pins to Today's focus: ${n('pin.add')} (from Quick wins: ${n('quickwin.pin')}), unpins ${n('pin.remove')}`);
-    lines.push(`- Lecture counters: +${n('progress.plus')} / −${n('progress.minus')}, finished ${n('progress.finish')}`);
-    lines.push(`- Issues resolved: ${n('issue.resolve')} · Undo used: ${n('undo')}`);
-    lines.push(`- Claude box: ${n('box.use')} updates, ${n('box.error')} errors · Claude chat notes applied: ${n('notes.applied')}`);
-    lines.push(`- Rain effect: ${LS.get('hub.rain', true) === false ? 'off' : 'on'} · Claude box set up: ${LS.get('hub.apiKey', '') ? 'yes' : 'no'}`);
+    lines.push(`- Lecture counters: +${n('progress.plus')} / âˆ’${n('progress.minus')}, finished ${n('progress.finish')}`);
+    lines.push(`- Issues resolved: ${n('issue.resolve')} Â· Undo used: ${n('undo')}`);
+    lines.push(`- Claude box: ${n('box.use')} updates, ${n('box.error')} errors Â· Claude chat notes applied: ${n('notes.applied')}`);
+    lines.push(`- Rain effect: ${LS.get('hub.rain', true) === false ? 'off' : 'on'} Â· Claude box set up: ${LS.get('hub.apiKey', '') ? 'yes' : 'no'}`);
     lines.push('');
     const open = data.tasks.filter((x) => !x.done && !expired(x));
     const kinds = {}; open.forEach((x) => { const k = kindOf(x); kinds[k] = (kinds[k] || 0) + 1; });
     const manual = data.tasks.filter((x) => x.est > 0).length;
     lines.push('## List snapshot');
-    lines.push(`- Open: ${open.length} (${Object.entries(kinds).map(([k, v]) => `${v} ${k}`).join(', ')}) · overdue ${open.filter((x) => x.due && x.due < t && kindOf(x) !== 'reminder').length} · pinned ${open.filter((x) => x.focus).length}`);
-    lines.push(`- Done total: ${data.tasks.filter((x) => x.done && !x.skipped).length} · skipped: ${data.tasks.filter((x) => x.skipped).length} · tasks with a time set by hand: ${manual}`);
+    lines.push(`- Open: ${open.length} (${Object.entries(kinds).map(([k, v]) => `${v} ${k}`).join(', ')}) Â· overdue ${open.filter((x) => x.due && x.due < t && kindOf(x) !== 'reminder').length} Â· pinned ${open.filter((x) => x.focus).length}`);
+    lines.push(`- Done total: ${data.tasks.filter((x) => x.done && !x.skipped).length} Â· skipped: ${data.tasks.filter((x) => x.skipped).length} Â· tasks with a time set by hand: ${manual}`);
     lines.push(`- Categories: ${categories().join(', ')}`);
     return lines.join('\n');
   }
@@ -2214,10 +2214,10 @@ Turn the message into changes to the list.
     if (!log.length) { ul.append(el('li', 'empty', 'Nothing yet.')); return; }
     [...log].reverse().forEach((e) => {
       const li = el('li', 'log-item');
-      const del = el('button', 'pin', '✕'); del.type = 'button';
+      const del = el('button', 'pin', 'âœ•'); del.type = 'button';
       del.title = 'Remove'; del.setAttribute('aria-label', 'Remove note: ' + e.text);
       del.onclick = () => { commit([{ type: 'log-del', ids: [e.id] }]); renderLogList(); };
-      li.append(el('span', 'log-text', e.text), del, el('span', 'log-meta', `${shortDate(e.at)} · ${LOG_SRC[e.source]}`));
+      li.append(el('span', 'log-text', e.text), del, el('span', 'log-meta', `${shortDate(e.at)} Â· ${LOG_SRC[e.source]}`));
       ul.append(li);
     });
   }
@@ -2258,7 +2258,7 @@ Turn the message into changes to the list.
   $('fb-copy').onclick = async () => {
     const out = $('fb-out');
     try { await navigator.clipboard.writeText(out.value); toast('Report copied. Paste it to Claude Code.'); }
-    catch { out.focus(); out.select(); toast('Press Ctrl+C (or long-press → Copy) to copy the selected report.'); }
+    catch { out.focus(); out.select(); toast('Press Ctrl+C (or long-press â†’ Copy) to copy the selected report.'); }
   };
   $('fb-clear').onclick = () => {
     const btn = $('fb-clear');
@@ -2310,13 +2310,13 @@ Turn the message into changes to the list.
   };
   $('import-seed').onclick = async () => {
     try { importTasks(await (await fetch('seed-tasks.json', { cache: 'no-store' })).json()); }
-    catch { toast('Couldn’t load the starter tasks file.'); }
+    catch { toast('Couldnâ€™t load the starter tasks file.'); }
   };
   $('import-file').onchange = async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const j = lenientJson(await file.text());
-    if (!j) { toast('That file isn’t valid task JSON.'); return; }
+    if (!j) { toast('That file isnâ€™t valid task JSON.'); return; }
     importTasks(j);
     e.target.value = '';
   };

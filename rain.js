@@ -100,8 +100,9 @@
       try {
         const src = bg.custom ? await loadImage(bgUrl) : bg.canvas;
         if (id !== runId) return;
-        const w2 = cv2.clientWidth || w, h2 = cv2.clientHeight || h; cv2.width = w2; cv2.height = h2;
+        const w2 = cv2.clientWidth || w, h2 = cv2.clientHeight || h;
         dp = new window.Downpour({ canvas: cv2, image: src, amount: LEVELS[ls('hub.rainLevel', 'heavy')] || 1 });
+        dp.resize(w2, h2);
         dp.start(); glow.style.visibility = 'hidden';
       } catch { if (cv2) cv2.hidden = true; dp = null; glow.style.visibility = ''; }
       return;

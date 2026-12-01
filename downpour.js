@@ -11,7 +11,7 @@
   'use strict';
   const SCENE = [2560, 1440];
   const TINT = [0.46667, 0.40392, 0.54510];
-  const STREAKS = 4300; // per frame, full screen (matched against the recording)
+  const STREAKS = 3000; // per frame, full screen (matched against the recording: streak count and brightness)
 
   const BG_VS = `#version 300 es
   void main() { vec2 p = vec2((gl_VertexID & 1) == 0 ? -1.0 : 1.0, (gl_VertexID & 2) == 0 ? -1.0 : 1.0); gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -37,7 +37,8 @@
     sines = pow(abs(sines), vec4(POWER)) * sign(sines);
     csines = pow(abs(csines), vec4(POWER)) * sign(csines);
     vec2 off = vec2(nzw.x * dot(sines, vec4(amp)), nzw.y * dot(csines, vec4(amp)));
-    o = vec4(texture(u_img, (tc + off) / u_k).rgb * u_tint, 1.0);
+    // Negative LOD bias: when the window is smaller than the picture, read from the sharper mip level, not the blurry one.
+    o = vec4(texture(u_img, (tc + off) / u_k, -0.75).rgb * u_tint, 1.0);
   }`;
   // Measured from the real wallpaper on this PC (a 1-second screen recording): its rain doesn't travel. About 25 times
   // a second a completely fresh set of thin vertical streaks appears at random spots, ~5,500 across a 2560×1440 screen,
@@ -53,13 +54,13 @@
     uint tick = uint(floor(u_time * 25.0));                          // a new set of streaks every 1/25 s
     seed = pcg(uint(gl_InstanceID) * 9781u + tick * 6271u + 1u);
     vec2 img = vec2(rnd(), rnd()) * u_scene;                           // anywhere on the picture (y down)
-    float len = mix(12.0, 125.0, pow(rnd(), 1.7));                     // mostly short-medium, some very long
+    float len = mix(24.0, 100.0, pow(rnd(), 1.5));                     // medium, a few long; no tiny specks
     float r = rnd();
-    float wid = r < 0.25 ? 2.2 : 1.3;                                  // thin, with soft edges
-    v_a = mix(0.08, 0.20, rnd()) + (r < 0.25 ? 0.03 : 0.0);           // faint lavender, like the wallpaper
+    float wid = r < 0.25 ? 2.4 : 1.6;                                  // thin, with soft edges
+    v_a = mix(0.06, 0.125, rnd());                                     // faint lavender, like the wallpaper
     float s = max(u_res.x / u_scene.x, u_res.y / u_scene.y);         // cover the window, like the picture
     vec2 corner = vec2((gl_VertexID & 1) == 0 ? -0.5 : 0.5, (gl_VertexID & 2) == 0 ? -0.5 : 0.5);
-    vec2 px = (img - u_scene * 0.5) * s + u_res * 0.5 + corner * vec2(max(1.0, wid * s), len * s);
+    vec2 px = (img - u_scene * 0.5) * s + u_res * 0.5 + corner * vec2(wid * s, len * s); // thinner than a pixel when scaled down: anti-aliasing fades it, as in the wallpaper
     v_uv = corner + 0.5;
     gl_Position = vec4(px.x / u_res.x * 2.0 - 1.0, 1.0 - px.y / u_res.y * 2.0, 0.0, 1.0);
   }`;
@@ -133,7 +134,8 @@
   class Downpour {
     constructor({ canvas, image, amount = 1 }) {
       this.canvas = canvas; this.image = image; this.amount = amount; this.handle = 0; this.running = false;
-      const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false });
+      // Anti-aliased like the wallpaper (Wallpaper Engine runs it with MSAA): thin streaks stay smooth instead of jagged.
+      const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true });
       if (!gl) throw new Error('WebGL2 not available');
       this.gl = gl;
       this.bg = compile(gl, BG_VS, BG_FS); this.rain = compile(gl, RAIN_VS, RAIN_FS);
@@ -143,9 +145,10 @@
       this.vao = gl.createVertexArray();
       this.t0 = performance.now();
     }
-    resize(w, h) { this.canvas.width = w; this.canvas.height = h; }
-    frame() {
-      const gl = this.gl, w = this.canvas.width, h = this.canvas.height, t = (performance.now() - this.t0) / 1000;
+    // w, h in CSS pixels; drawn at the screen's real pixel count so the picture stays sharp on scaled displays.
+    resize(w, h) { const d = window.devicePixelRatio || 1; this.canvas.width = Math.round(w * d); this.canvas.height = Math.round(h * d); this.last = -1; }
+    frame(t) {
+      const gl = this.gl, w = this.canvas.width, h = this.canvas.height;
       gl.viewport(0, 0, w, h); gl.bindVertexArray(this.vao);
       gl.disable(gl.BLEND);
       gl.useProgram(this.bg);
@@ -164,7 +167,14 @@
     }
     start() {
       if (this.running) return; this.running = true;
-      const loop = () => { if (!this.running) return; this.frame(); this.handle = requestAnimationFrame(loop); };
+      // Wallpaper Engine runs this wallpaper at 25 fps, so draw only 25 times a second (the canvas holds the
+      // last frame in between). At the screen's 60+ fps the flicker sets landed unevenly and the sway looked different.
+      const loop = () => {
+        if (!this.running) return;
+        const tick = Math.floor((performance.now() - this.t0) / 40);
+        if (tick !== this.last) { this.last = tick; this.frame(tick / 25); }
+        this.handle = requestAnimationFrame(loop);
+      };
       this.handle = requestAnimationFrame(loop);
     }
     stop() { this.running = false; cancelAnimationFrame(this.handle); }
