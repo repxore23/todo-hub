@@ -103,6 +103,20 @@ html.theme-night.wall-raindrops body::after {
 html.theme-night .side { background: rgba(14, 8, 22, 0.3); }
 #night-btn[aria-pressed="true"] { color: var(--violet-2); background: var(--glass-2); }
 
+/* Installed app with the title bar hidden (window controls overlay): the wallpaper runs to the top edge and only the
+   minimise / maximise / close buttons float on it. This strip is where you grab the window to move it. */
+.titlebar { display: none; }
+@media (display-mode: window-controls-overlay) {
+  .titlebar {
+    display: block; position: fixed; z-index: 100;
+    left: env(titlebar-area-x, 0); top: env(titlebar-area-y, 0);
+    width: env(titlebar-area-width, 100%); height: env(titlebar-area-height, 32px);
+    -webkit-app-region: drag; app-region: drag;
+  }
+  .side { padding-top: calc(22px + env(titlebar-area-height, 32px)); }
+  .main { padding-top: calc(26px + env(titlebar-area-height, 32px)); }
+}
+
 
 .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
 
