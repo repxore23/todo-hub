@@ -23,6 +23,33 @@
   const todayStr = () => fmt(new Date());
   const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return fmt(d); };
   const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  // Exact due times are stored as 24-hour "HH:MM" ("20:00") and shown as "8 pm" / "11:30 am".
+  const isTime = (s) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+  function timeLabel(tm) {
+    if (!isTime(tm)) return '';
+    const [h, m] = tm.split(':').map(Number);
+    if (h === 12 && !m) return 'noon';
+    return `${h % 12 || 12}${m ? ':' + pad(m) : ''} ${h >= 12 ? 'pm' : 'am'}`;
+  }
+  // "8pm", "8:30 pm", "11:59pm", "20:00", "noon", "midnight" → "HH:MM" ('' if it isn't a time).
+  function toTime(h, m, ap) {
+    h = Number(h); m = Number(m || 0); ap = String(ap || '').toLowerCase().replace(/\./g, '');
+    if (!(m >= 0 && m <= 59)) return '';
+    if (ap) { if (!(h >= 1 && h <= 12)) return ''; h = (h % 12) + (ap.startsWith('p') ? 12 : 0); }
+    else if (!(h >= 0 && h <= 23)) return '';
+    return `${pad(h)}:${pad(m)}`;
+  }
+  function anyTime(v) {
+    const s = String(v || '').trim().toLowerCase();
+    if (isTime(s)) return s;
+    if (s === 'noon') return '12:00';
+    if (s === 'midnight' || s === 'end of day' || s === 'eod') return '23:59';
+    const m = s.match(/^(\d{1,2})(?::(\d\d))?\s*([ap]\.?m\.?)?$/);
+    return m ? toTime(m[1], m[2], m[3]) : '';
+  }
+  const nowTime = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  // Same day: earlier time first, untimed last.
+  const cmpTime = (a, b) => { const x = (a.due && a.time) || '99', y = (b.due && b.time) || '99'; return x < y ? -1 : x > y ? 1 : 0; };
   function dueLabel(due) {
     const t = todayStr();
     if (due === t) return 'Today';
@@ -38,7 +65,7 @@
   }
 
   // ---------- state ----------
-  const APP_VERSION = 'hub-v39';
+  const APP_VERSION = 'hub-v40';
   const emptyData = () => ({ app: 'todo-hub', version: 1, updatedAt: 0, tasks: [], processedNotes: [], feedback: [], log: [] });
   // Shared notes: short dated lines both Claudes (and the user) add so the other one has the context.
   const LOG_MAX = 60;
@@ -83,6 +110,7 @@
       id: String(t.id || newId()),
       title,
       due: isDate(t.due) ? t.due : null,
+      time: isDate(t.due) && isTime(t.time) ? t.time : '', // exact time it's due ("20:00"); '' = sometime that day
       category: cleanCat(t.category),
       priority: normPri(t.priority),
       done: Boolean(t.done),
@@ -119,7 +147,7 @@
   const normPri = (p) => { p = String(p || '').toLowerCase(); return p === 'high' || p === 'low' ? p : (p === 'medium' ? 'med' : 'med'); };
   const cleanCat = (c) => String(c || '').trim().replace(/^#/, '').slice(0, 40);
   function newTask(f) {
-    return normalizeTask({ id: newId(), title: f.title, due: f.due, category: f.category, priority: f.priority, done: false, createdAt: Date.now() });
+    return normalizeTask({ id: newId(), title: f.title, due: f.due, time: f.time, category: f.category, priority: f.priority, done: false, createdAt: Date.now() });
   }
   function saveLocal() { LS.set('hub.data', data); LS.set('hub.pending', pending); }
 
@@ -237,7 +265,7 @@
         continue;
       }
       if (action === 'add') {
-        const task = newTask({ title: c.title, due: c.due, category: c.category, priority: c.priority });
+        const task = newTask({ title: c.title, due: c.due, time: anyTime(c.time), category: c.category, priority: c.priority });
         if (!task) { skipped.push('an add with no title'); continue; }
         if (['yes', 'true'].includes(String(c.focus).toLowerCase())) task.focus = true;
         if (['task', 'reminder', 'progress', 'issue'].includes(c.kind)) task.kind = c.kind;
@@ -286,7 +314,8 @@
         if (nt && String(nt).trim() && String(nt).trim() !== t.title) f.title = String(nt).trim().slice(0, 300);
         if (c.start === 'none' || c.start === null) f.start = null; else if (isDate(c.start)) f.start = c.start;
         if (c.doneAt && t.done) f.doneAt = whenDone; // fix the day something was logged as finished
-        if (c.due === 'none' || c.due === null) f.due = null; else if (isDate(c.due)) f.due = c.due;
+        if (c.due === 'none' || c.due === null) { f.due = null; f.time = ''; } else if (isDate(c.due)) f.due = c.due;
+        if (c.time === 'none' || c.time === null) f.time = ''; else if (anyTime(c.time) && (f.due || t.due)) f.time = anyTime(c.time);
         if (c.category) f.category = cleanCat(c.category);
         if (c.priority) f.priority = normPri(c.priority);
         const fv = String(c.focus === undefined ? '' : c.focus).toLowerCase();
@@ -387,7 +416,7 @@
   const ABOUT_FOR_CLAUDE = [
     'This is the To-Do Hub task list (app: https://repxore23.github.io/todo-hub/). It is the single source of truth for the user\'s to-dos and deadlines; it replaces the old "To-do & deadlines" doc.',
     'You cannot edit this file. To change the list, create a NEW Google Drive file titled todo-hub-inbox-YYYYMMDD-HHMM.json (contentMimeType text/plain, disableConversionToGoogleType true) containing {"changes":[...]}. The app applies it next time it opens, then deletes it.',
-    'Change actions: {"action":"add","title":...,"due":"YYYY-MM-DD","category":...,"priority":"high|med|low","dateKind":"due|aim","repeat":"weekly","est":minutes} · {"action":"complete","task":"<exact title>","note":...,"doneAt":"YYYY-MM-DD" if it was finished on an earlier day} ·{"action":"skip","task":...,"note":...} when the user won\'t do it (not counted as done) · {"action":"update","task":"<exact title>", only changed fields; "due":"none" clears; "focus":"yes|no"; "progress":N; "off":true for a shift day off; "rename":"<new title>"; "start":"YYYY-MM-DD" if it can\'t be started before then (e.g. a post-lab quiz before its lab); "doneAt" to fix the day it was finished; "note":...} ·{"action":"resolve","task":...,"note":...} for missed/missing items · {"action":"reopen"|"delete","task":...} · {"action":"feedback","type":"look|feature|issue|idea","text":...} for comments about the app itself · {"action":"log","text":"<one short line>"} to add to the shared notes.',
+    'Change actions: {"action":"add","title":...,"due":"YYYY-MM-DD","time":"HH:MM" 24-hour, only if an exact time is known (e.g. "23:59"),"category":...,"priority":"high|med|low","dateKind":"due|aim","repeat":"weekly","est":minutes} · {"action":"complete","task":"<exact title>","note":...,"doneAt":"YYYY-MM-DD" if it was finished on an earlier day} ·{"action":"skip","task":...,"note":...} when the user won\'t do it (not counted as done) · {"action":"update","task":"<exact title>", only changed fields; "due":"none" clears; "time":"HH:MM" sets the exact time, "time":"none" clears it;"focus":"yes|no"; "progress":N; "off":true for a shift day off; "rename":"<new title>"; "start":"YYYY-MM-DD" if it can\'t be started before then (e.g. a post-lab quiz before its lab); "doneAt" to fix the day it was finished; "note":...} ·{"action":"resolve","task":...,"note":...} for missed/missing items · {"action":"reopen"|"delete","task":...} · {"action":"feedback","type":"look|feature|issue|idea","text":...} for comments about the app itself · {"action":"log","text":"<one short line>"} to add to the shared notes.',
     'Shared notes ("log" field): short dated lines about the user\'s situation, decisions, preferences and plans, written by the user, the in-app Claude box and Claude chat, so each knows what the other heard. Read them before answering. Add one (action "log") when the user says something that matters later and doesn\'t belong on a single task; skip small talk and anything already logged.',
     'Meanings: "due" = real deadline (overdue when missed); "aim" = the user\'s own target (never overdue). Reminders ("info only", "last day"), work shifts and class sessions (kind "class": a lab or tutorial itself, e.g. "Lab 5: Gel electrophoresis", attended on its date) are events, never complete them; they clear after their day. Pre-lab quizzes, post-lab sheets and lab assignments are normal tasks. If the user missed a lab/tutorial, update it with "kind":"issue" and a "note". Progress tasks (lecture batches) use "progress", not complete. Read each task\'s "note" for context the user wrote. Only count real deadlines as overdue.',
   ].join(' ');
@@ -516,13 +545,14 @@
             task: { type: 'string' },
             title: { type: 'string' },
             due: { type: 'string' },
+            time: { type: 'string' },
             category: { type: 'string' },
             priority: { type: 'string', enum: ['high', 'med', 'low', ''] },
             focus: { type: 'string', enum: ['yes', 'no', ''] },
             progress: { type: 'string' },
             note: { type: 'string' },
           },
-          required: ['action', 'task', 'title', 'due', 'category', 'priority', 'focus', 'progress', 'note'],
+          required: ['action', 'task', 'title', 'due', 'time', 'category', 'priority', 'focus', 'progress', 'note'],
           additionalProperties: false,
         },
       },
@@ -537,6 +567,7 @@
       .filter((x) => !x.done || (x.doneAt || 0) >= recent)
       .map((x) => {
         const o = { id: x.id, title: x.title, due: x.due, category: x.category, priority: x.priority, done: x.done, focus: x.focus, kind: kindOf(x) };
+        if (x.due && x.time) o.time = x.time;
         if (o.kind === 'progress') { o.progress = x.prog; o.total = totalOf(x); }
         if (x.note) o.note = x.note;
         return o;
@@ -556,8 +587,8 @@ ${askHistory.length ? 'Any earlier messages above are the last few things the us
 
 Turn the message into changes to the list.
 - "task": the id of the existing task the change is about ("" for add).
-- For add: "title" is required; "due" is YYYY-MM-DD or ""; "category" reuses an existing one when it fits, else a short name or ""; "priority" defaults to "med".
-- For update: fill only the fields that change and leave the rest "". Use "due": "none" to remove a date.
+- For add: "title" is required; "due" is YYYY-MM-DD or ""; "time" is the exact time it's due as 24-hour HH:MM (e.g. "20:00" for 8 pm, "23:59") only when the user gives one, else ""; "category" reuses an existing one when it fits, else a short name or ""; "priority" defaults to "med".
+- For update: fill only the fields that change and leave the rest "". Use "due": "none" to remove a date, "time": "none" to remove just the time.
 - Prefer "complete" when the user finished something; use "skip" when they're not going to do it (it's cleared but not counted as done); use "delete" only for mistakes or duplicates.
 - Resolve relative dates ("tomorrow", "Friday" = the next Friday after today) against today.
 - Kinds: "reminder" tasks are notices (they expire on their own; never complete them). "class" tasks are a lab or tutorial session the user attends on its date (they clear by themselves; never complete them; the prep and follow-up work are separate normal tasks). "progress" tasks have parts (e.g. 9 lecture recordings): set "progress" to the number of parts done so far, e.g. "3" (it completes itself at the total); otherwise leave "progress" "". "issue" tasks are missed or missing things: use action "resolve" with a short "note" saying what happened, instead of "complete".
@@ -690,8 +721,8 @@ Turn the message into changes to the list.
     categories().forEach((c) => { m[c] = NEUTRAL[c.toLowerCase()] || PALETTE[i++ % PALETTE.length]; });
     return m;
   }
-  const byPriority = (a, b) => (PRI_RANK[a.priority] - PRI_RANK[b.priority]) || (a.due || '9999').localeCompare(b.due || '9999') || a.createdAt - b.createdAt;
-  const byDue = (a, b) => (a.due || '').localeCompare(b.due || '') || byPriority(a, b);
+  const byPriority = (a, b) => (PRI_RANK[a.priority] - PRI_RANK[b.priority]) || (a.due || '9999').localeCompare(b.due || '9999') || cmpTime(a, b) || a.createdAt - b.createdAt;
+  const byDue = (a, b) => (a.due || '').localeCompare(b.due || '') || cmpTime(a, b) || byPriority(a, b);
   function el(tag, cls, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -1265,9 +1296,11 @@ Turn the message into changes to the list.
             : `aim for ${x.due === addDays(t, 1) ? 'tomorrow' : dueLabel(x.due)}`;
         } else if (!x.done) {
           if (x.due < t) { cls += ' late'; label = `overdue · ${label}`; }
-          else if (x.due === t) { cls += ' today'; label = 'due today'; }
+          else if (x.due === t) { cls += x.time && nowTime() >= x.time ? ' late' : ' today'; label = 'due today'; }
           else if (x.due === addDays(t, 1)) { cls += ' soon'; label = 'due tomorrow'; }
         }
+        // Exact time it's due: "due today · 8 pm", "lab tomorrow · 11 am".
+        if (x.time && kind !== 'shift') label += ` · ${timeLabel(x.time)}`;
         // Tap the date to change it (or switch deadline/target) without opening the editor.
         if (!x.done && kind !== 'shift') {
           const chip = el('button', cls + ' date-chip', label); chip.type = 'button';
@@ -1419,7 +1452,7 @@ Turn the message into changes to the list.
     const pick = el('input'); pick.type = 'date'; pick.value = x.due || ''; pick.setAttribute('aria-label', 'Pick a date');
     pick.onchange = () => { if (isDate(pick.value)) set({ due: pick.value }); };
     menu.append(pick);
-    if (x.due) { const nd = el('button', null, 'No date'); nd.type = 'button'; nd.onclick = () => set({ due: null }); menu.append(nd); }
+    if (x.due) { const nd = el('button', null, 'No date'); nd.type = 'button'; nd.onclick = () => set({ due: null, time: '' }); menu.append(nd); }
     const skip = el('button', null, 'Not doing it (skip)'); skip.type = 'button';
     skip.title = 'Clears it without counting it as done';
     skip.onclick = () => {
@@ -1471,6 +1504,7 @@ Turn the message into changes to the list.
     const f = el('form', 'editor');
     const ti = el('input', 'full'); ti.id = 'edit-title'; ti.value = x.title; ti.required = true; ti.setAttribute('aria-label', 'Task title');
     const du = el('input'); du.type = 'date'; du.id = 'edit-due'; du.value = x.due || ''; du.setAttribute('aria-label', 'Due date');
+    const tm = el('input'); tm.type = 'time'; tm.id = 'edit-time'; tm.value = x.due ? x.time : ''; tm.setAttribute('aria-label', 'Due time (optional)'); tm.title = 'Exact time it’s due (optional)';
     const ca = el('input'); ca.id = 'edit-cat'; ca.value = x.category; ca.placeholder = 'Category'; ca.setAttribute('list', 'cats'); ca.setAttribute('aria-label', 'Category');
     const pr = el('select'); pr.id = 'edit-pri'; pr.setAttribute('aria-label', 'Priority');
     [['high', 'High'], ['med', 'Medium'], ['low', 'Low']].forEach(([v, l]) => { const o = el('option', null, l); o.value = v; pr.append(o); });
@@ -1501,13 +1535,13 @@ Turn the message into changes to the list.
     const cancel = el('button', 'btn sm', 'Cancel'); cancel.type = 'button';
     const del = el('button', 'btn sm danger', 'Delete'); del.type = 'button';
     actions.append(save, cancel, el('span', 'spacer'), del);
-    f.append(ti, du, dk, ca, pr, ki, es, rp, to, pg, no, actions);
+    f.append(ti, du, tm, dk, ca, pr, ki, es, rp, to, pg, no, actions);
     f.onsubmit = (e) => {
       e.preventDefault();
       const title = ti.value.trim(); if (!title) return;
       editing = null;
       commit([{ type: 'patch', id: x.id, fields: {
-        title: title.slice(0, 300), due: du.value || null, category: cleanCat(ca.value), priority: normPri(pr.value),
+        title: title.slice(0, 300), due: du.value || null, time: du.value && isTime(tm.value) ? tm.value : '', category: cleanCat(ca.value), priority: normPri(pr.value),
         kind: ki.value, dateKind: dk.value, repeat: rp.value, est: Number(es.value) || 0, total: Math.max(0, Number(to.value) || 0), prog: Math.max(0, Number(pg.value) || 0),
         note: no.value.trim().slice(0, 1000),
       } }]);
@@ -1622,7 +1656,7 @@ Turn the message into changes to the list.
   // Turns one line of everyday typing into a task that looks like the rest of the list.
   function parseQuick(raw) {
     const t = todayStr();
-    const out = { title: '', due: null, category: '', priority: 'med', dateKind: '', est: 0, repeat: '', kind: '' };
+    const out = { title: '', due: null, time: '', category: '', priority: 'med', dateKind: '', est: 0, repeat: '', kind: '' };
     let s = ` ${String(raw || '').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim()} `;
     const take = (re, fn) => { s = s.replace(re, (...m) => { fn(...m); return ' '; }); };
     const has = (re) => re.test(s);
@@ -1644,6 +1678,15 @@ Turn the message into changes to the list.
         shiftTimes = (p1 && p1 !== p2 ? `${a} ${p1}` : a) + '–' + `${b} ${p2}`;
       });
       take(/\b(?:(?:evening|morning|night|closing|opening)\s+)?(?:work(?:ing)?\s+)?shifts?\b|\bwork(?:ing)?\b|\bclosing\b|\bopening\b/gi, () => {});
+    }
+
+    // Exact time it's due: "at 8pm", "by 11:59 pm", "11am", "@ 20:00", "noon", "midnight". Not ranges ("2-5pm").
+    if (out.kind !== 'shift') {
+      const AT = '(?:(?:\\bat|\\bby|\\bbefore|@)\\s*)?';
+      const setTime = (v) => { if (!out.time && v) out.time = v; };
+      take(new RegExp(`${AT}(?<![\\d:/-])\\b(\\d{1,2})(?::(\\d\\d))?\\s*([ap]\\.?m\\.?)(?![a-z])`, 'i'), (_, h, m, ap) => setTime(toTime(h, m, ap)));
+      take(new RegExp(`${AT}(?<![\\d/-])\\b(\\d{1,2}):(\\d\\d)\\b(?![-\\d])`, 'i'), (_, h, m) => setTime(toTime(h, m)));
+      take(new RegExp(`${AT}\\b(noon|midday|midnight)\\b`, 'i'), (_, w) => setTime(/mid(?!day)/i.test(w) ? '23:59' : '12:00'));
     }
 
     // Repeats
@@ -1683,6 +1726,9 @@ Turn the message into changes to the list.
       const n = Number(d); let probe = t;
       for (let i = 0; i < 62 && !out.due; i++) { if (Number(probe.slice(8)) === n) setDue(probe); probe = addDays(probe, 1); }
     });
+
+    // A time with no day means the next time it comes round: today, or tomorrow if it's already passed.
+    if (out.time && !out.due) out.due = nowTime() < out.time ? t : addDays(t, 1);
 
     // How long it takes
     take(/\b(?:takes?\s+|~\s*|about\s+)?(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)\b/i, (_, n) => { out.est = Math.round(Number(n) * 60); });
@@ -1793,6 +1839,7 @@ Turn the message into changes to the list.
         const aim = q.dateKind === 'aim' || (!q.dateKind && isAim({ ...q, kind, total: 0, prog: 0 }));
         chip(kind === 'class' ? `${classWord(q)} ${q.due === t ? 'today' : q.due === addDays(t, 1) ? 'tomorrow' : lbl}`
           : kind === 'shift' || kind === 'reminder' ? lbl : aim ? `aim for ${lbl}` : `due ${lbl}`);
+        if (q.time) chip(timeLabel(q.time));
       } else chip('no date', ' qp-soft');
       const kindName = { class: classWord(q), shift: 'shift', reminder: 'reminder', progress: 'lecture counter', issue: 'to sort out' }[kind];
       if (kindName) chip(kindName, ' qp-soft');
@@ -1807,7 +1854,7 @@ Turn the message into changes to the list.
     const list = parseMany(text);
     if (!list.length) return false;
     const ops = list.map((p) => {
-      const task = newTask({ title: p.title, due: p.due, category: p.category, priority: p.priority });
+      const task = newTask({ title: p.title, due: p.due, time: p.time, category: p.category, priority: p.priority });
       if (p.dateKind) task.dateKind = p.dateKind;
       if (p.est) task.est = p.est;
       if (p.repeat) task.repeat = p.repeat;
@@ -1817,7 +1864,7 @@ Turn the message into changes to the list.
     track('quickadd', ops.length);
     commit(ops);
     const first = ops[0].task;
-    toast(ops.length > 1 ? `Added ${ops.length} tasks` : `Added “${first.title}”${first.due ? ' · ' + dueLabel(first.due) : ''}`, 5000,
+    toast(ops.length > 1 ? `Added ${ops.length} tasks` : `Added “${first.title}”${first.due ? ' · ' + dueLabel(first.due) : ''}${first.time ? ' ' + timeLabel(first.time) : ''}`, 5000,
       ops.map((o) => ({ type: 'delete', id: o.task.id })));
     return true;
   }
@@ -2076,8 +2123,9 @@ Turn the message into changes to the list.
   }
   function reasonFor(x, t) {
     if (hardLate(x)) return 'Overdue';
-    if (x.due && x.due <= t) return isAim(x) ? 'Planned for today' : 'Due today';
-    if (x.due === addDays(t, 1)) return 'Due tomorrow';
+    const at = x.time && !isAim(x) ? ` at ${timeLabel(x.time)}` : '';
+    if (x.due && x.due <= t) return isAim(x) ? 'Planned for today' : `Due today${at}`;
+    if (x.due === addDays(t, 1)) return `Due tomorrow${at}`;
     if (x.focus) return 'On today’s list';
     if (estMinutes(x) <= 30) return 'A quick one';
     return x.due ? `Due ${dueLabel(x.due)}` : 'Next up';
@@ -2300,6 +2348,7 @@ Turn the message into changes to the list.
     const task = newTask({
       title: p.title || $('add-title').value,
       due: $('add-due').value || p.due,
+      time: p.time,
       category: $('add-cat').value || p.category,
       priority: $('add-pri').value !== 'med' ? $('add-pri').value : p.priority,
     });
